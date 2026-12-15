@@ -122,8 +122,30 @@ var
 
 function NtQueryKey(KeyHandle: THandle; KeyInformationClass: integer; KeyInformation: pointer; Length: ULONG;
   var ResultLength: ULONG): LongInt; stdcall; external 'ntdll.dll';
-function DroverRegGetValueW(hKey: HKEY; lpSubKey, lpValue: LPCWSTR; dwFlags: DWORD; pdwType: PDWORD;
-  pvData: pointer; pcbData: PDWORD): LongInt; stdcall; external 'advapi32.dll' name 'RegGetValueW';
+
+function LoadOrGetModule(name: PWideChar): THandle;
+begin
+  result := GetModuleHandleW(name);
+  if result = 0 then
+    result := LoadLibraryW(name);
+end;
+
+function SafeIntercept(hMod: THandle; procName: PAnsiChar; hookProc: pointer): pointer;
+var
+  p: pointer;
+begin
+  result := nil;
+  if hMod = 0 then
+    exit;
+  p := GetProcAddress(hMod, procName);
+  if p = nil then
+    exit;
+  try
+    result := InterceptCreate(p, hookProc, nil, DefaultInterceptOptions);
+  except
+    result := nil;
+  end;
+end;
 
 {$IFDEF FPC}
 function ReadAllBytesFromFile(const path: string): TBytes;
@@ -442,7 +464,10 @@ begin
     end;
   end;
 
-  result := RealGetEnvironmentVariableW(lpName, lpBuffer, nSize);
+  if Assigned(RealGetEnvironmentVariableW) then
+    result := RealGetEnvironmentVariableW(lpName, lpBuffer, nSize)
+  else
+    result := 0;
 end;
 
 function MyWinHttpGetIEProxyConfigForCurrentUser(pProxyConfig: PWinHttpCurrentUserIEProxyConfig): DWORD; stdcall;
@@ -569,8 +594,10 @@ function MyRegQueryValueExW(hKey: HKEY; lpValueName: LPCWSTR; lpReserved: pointe
 begin
   if IsProxyValueName(lpValueName) and IsInternetSettingsKey(hKey, nil) then
     GetFakeInternetSettingsValue(lpValueName, 0, lpType, lpData, lpcbData, result)
+  else if Assigned(RealRegQueryValueExW) then
+    result := RealRegQueryValueExW(hKey, lpValueName, lpReserved, lpType, lpData, lpcbData)
   else
-    result := RealRegQueryValueExW(hKey, lpValueName, lpReserved, lpType, lpData, lpcbData);
+    result := ERROR_FILE_NOT_FOUND;
 end;
 
 function MyRegGetValueW(hKey: HKEY; lpSubKey, lpValue: LPCWSTR; dwFlags: DWORD; pdwType: PDWORD; pvData: pointer;
@@ -578,8 +605,10 @@ function MyRegGetValueW(hKey: HKEY; lpSubKey, lpValue: LPCWSTR; dwFlags: DWORD; 
 begin
   if IsProxyValueName(lpValue) and IsInternetSettingsKey(hKey, lpSubKey) then
     GetFakeInternetSettingsValue(lpValue, dwFlags and $FFFF, pdwType, pvData, pcbData, result)
+  else if Assigned(RealRegGetValueW) then
+    result := RealRegGetValueW(hKey, lpSubKey, lpValue, dwFlags, pdwType, pvData, pcbData)
   else
-    result := RealRegGetValueW(hKey, lpSubKey, lpValue, dwFlags, pdwType, pvData, pcbData);
+    result := ERROR_FILE_NOT_FOUND;
 end;
 
 procedure FindDiscordDirs(list: TStringList);
@@ -1179,43 +1208,40 @@ begin
 
   BuildCommandLineCache;
 
-  hKernel32 := GetModuleHandleW('kernel32.dll');
-  hAdvapi32 := GetModuleHandleW('advapi32.dll');
-  hWs2 := GetModuleHandleW('ws2_32.dll');
+  hKernel32 := LoadOrGetModule('kernel32.dll');
+  hAdvapi32 := LoadOrGetModule('advapi32.dll');
+  hWs2 := LoadOrGetModule('ws2_32.dll');
 
-  RealGetEnvironmentVariableW := InterceptCreate(Pointer(GetProcAddress(hKernel32, 'GetEnvironmentVariableW')),
-    Pointer(@MyGetEnvironmentVariableW), nil, DefaultInterceptOptions);
+  try
+    RealGetEnvironmentVariableW := SafeIntercept(hKernel32, 'GetEnvironmentVariableW', Pointer(@MyGetEnvironmentVariableW));
 
-  if proxyValue.isSpecified and (not isPhoenixProcess) then
-  begin
-    RealRegQueryValueExW := InterceptCreate(Pointer(GetProcAddress(hAdvapi32, 'RegQueryValueExW')),
-      Pointer(@MyRegQueryValueExW), nil, DefaultInterceptOptions);
-    RealRegGetValueW := InterceptCreate(Pointer(GetProcAddress(hAdvapi32, 'RegGetValueW')),
-      Pointer(@MyRegGetValueW), nil, DefaultInterceptOptions);
-  end;
+    if proxyValue.isSpecified and (not isPhoenixProcess) then
+    begin
+      RealRegQueryValueExW := SafeIntercept(hAdvapi32, 'RegQueryValueExW', Pointer(@MyRegQueryValueExW));
+      RealRegGetValueW := SafeIntercept(hAdvapi32, 'RegGetValueW', Pointer(@MyRegGetValueW));
+    end;
 
-  RealCreateProcessW := InterceptCreate(Pointer(GetProcAddress(hKernel32, 'CreateProcessW')),
-    Pointer(@MyCreateProcessW), nil, DefaultInterceptOptions);
-  RealExitProcess := InterceptCreate(Pointer(GetProcAddress(hKernel32, 'ExitProcess')),
-    Pointer(@MyExitProcess), nil, DefaultInterceptOptions);
-  RealGetCommandLineW := InterceptCreate(Pointer(GetProcAddress(hKernel32, 'GetCommandLineW')),
-    Pointer(@MyGetCommandLineW), nil, DefaultInterceptOptions);
+    RealCreateProcessW := SafeIntercept(hKernel32, 'CreateProcessW', Pointer(@MyCreateProcessW));
+    RealExitProcess := SafeIntercept(hKernel32, 'ExitProcess', Pointer(@MyExitProcess));
+    RealGetCommandLineW := SafeIntercept(hKernel32, 'GetCommandLineW', Pointer(@MyGetCommandLineW));
 
-  RealSocket := InterceptCreate(Pointer(GetProcAddress(hWs2, 'socket')), Pointer(@MySocket), nil, DefaultInterceptOptions);
-  RealWSASocket := InterceptCreate(Pointer(GetProcAddress(hWs2, 'WSASocketW')), Pointer(@MyWSASocket), nil, DefaultInterceptOptions);
-  RealWSASend := InterceptCreate(Pointer(GetProcAddress(hWs2, 'WSASend')), Pointer(@MyWSASend), nil, DefaultInterceptOptions);
-  RealWSASendTo := InterceptCreate(Pointer(GetProcAddress(hWs2, 'WSASendTo')), Pointer(@MyWSASendTo), nil, DefaultInterceptOptions);
-  RealSendTo := InterceptCreate(Pointer(GetProcAddress(hWs2, 'sendto')), Pointer(@MySendTo), nil, DefaultInterceptOptions);
-  RealSend := InterceptCreate(Pointer(GetProcAddress(hWs2, 'send')), Pointer(@MySend), nil, DefaultInterceptOptions);
-  RealRecv := InterceptCreate(Pointer(GetProcAddress(hWs2, 'recv')), Pointer(@MyRecv), nil, DefaultInterceptOptions);
+    RealSocket := SafeIntercept(hWs2, 'socket', Pointer(@MySocket));
+    RealWSASocket := SafeIntercept(hWs2, 'WSASocketW', Pointer(@MyWSASocket));
+    RealWSASend := SafeIntercept(hWs2, 'WSASend', Pointer(@MyWSASend));
+    RealWSASendTo := SafeIntercept(hWs2, 'WSASendTo', Pointer(@MyWSASendTo));
+    RealSendTo := SafeIntercept(hWs2, 'sendto', Pointer(@MySendTo));
+    RealSend := SafeIntercept(hWs2, 'send', Pointer(@MySend));
+    RealRecv := SafeIntercept(hWs2, 'recv', Pointer(@MyRecv));
 
-  hWinHttp := GetModuleHandleW('winhttp.dll');
-  if hWinHttp <> 0 then
-  begin
-    pWinHttpGetIEProxy := GetProcAddress(hWinHttp, 'WinHttpGetIEProxyConfigForCurrentUser');
-    if pWinHttpGetIEProxy <> nil then
-      RealWinHttpGetIEProxyConfigForCurrentUser := InterceptCreate(Pointer(pWinHttpGetIEProxy),
-        Pointer(@MyWinHttpGetIEProxyConfigForCurrentUser), nil, DefaultInterceptOptions);
+    hWinHttp := GetModuleHandleW('winhttp.dll');
+    if hWinHttp <> 0 then
+    begin
+      pWinHttpGetIEProxy := GetProcAddress(hWinHttp, 'WinHttpGetIEProxyConfigForCurrentUser');
+      if pWinHttpGetIEProxy <> nil then
+        RealWinHttpGetIEProxyConfigForCurrentUser := InterceptCreate(Pointer(pWinHttpGetIEProxy),
+          Pointer(@MyWinHttpGetIEProxyConfigForCurrentUser), nil, DefaultInterceptOptions);
+    end;
+  except
   end;
 
 end.

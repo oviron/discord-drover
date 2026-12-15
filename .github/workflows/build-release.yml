@@ -32,6 +32,8 @@ jobs:
           FPC_BIN="$(find "$LAZ_DIR/fpc" -name fpc.exe | head -n 1)"
           "$FPC_BIN" -Mdelphiunicode -Px86_64 -Twin64 -O2 -CX -XX -Xs -Sd -FEdist/build -odist/build/version.x64.dll drover.dpr
           lazbuild --build-mode=Release installer/drover.lpi
+          STRIP_BIN="$(dirname "$FPC_BIN")/strip.exe"
+          if [ -f "$STRIP_BIN" ]; then "$STRIP_BIN" --strip-all dist/build/drover.exe; fi
 
       - uses: actions/upload-artifact@v4
         with:
