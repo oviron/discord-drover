@@ -54,6 +54,11 @@
         </CompilerOptions>
       </Item>
     </BuildModes>
+    <RequiredPackages>
+      <Item>
+        <PackageName Value="LCL"/>
+      </Item>
+    </RequiredPackages>
     <Units>
       <Unit>
         <Filename Value="drover.dpr"/>
