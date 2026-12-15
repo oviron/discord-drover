@@ -1,11 +1,21 @@
 unit Main;
 
+{$IFDEF FPC}
+  {$MODE DELPHIUNICODE}
+{$ENDIF}
+
 interface
 
 uses
+{$IFDEF FPC}
+  Windows, Messages, SysUtils, Variants, Classes, Graphics,
+  Controls, Forms, Dialogs, StdCtrls, ExtCtrls, Registry, RegExpr,
+  Options, JwaTlHelp32, Menus, ShellApi, DiscordFolders;
+{$ELSE}
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants, System.Classes, Vcl.Graphics,
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, System.Win.Registry, System.RegularExpressions,
   System.IOUtils, Options, TlHelp32, Vcl.Menus, ShellApi, DiscordFolders;
+{$ENDIF}
 
 type
   TVersion = array [0 .. 3] of integer;
@@ -59,7 +69,37 @@ var
 
 implementation
 
-{$R *.dfm}
+{$IFDEF FPC}
+  {$R Main.lfm}
+{$ELSE}
+  {$R *.dfm}
+{$ENDIF}
+
+{$IFDEF FPC}
+function GetTopDirectories(const baseDir, pattern: string): TArray<string>;
+var
+  sr: TSearchRec;
+  count: integer;
+begin
+  Result := nil;
+  count := 0;
+  if FindFirst(IncludeTrailingPathDelimiter(baseDir) + pattern, faDirectory, sr) = 0 then
+  begin
+    try
+      repeat
+        if ((sr.Attr and faDirectory) <> 0) and (sr.Name <> '.') and (sr.Name <> '..') then
+        begin
+          SetLength(Result, count + 1);
+          Result[count] := IncludeTrailingPathDelimiter(baseDir) + sr.Name;
+          Inc(count);
+        end;
+      until FindNext(sr) <> 0;
+    finally
+      FindClose(sr);
+    end;
+  end;
+end;
+{$ENDIF}
 
 procedure TfrmMain.FormCreate(Sender: TObject);
 var
@@ -108,7 +148,7 @@ end;
 
 procedure TfrmMain.miAboutClick(Sender: TObject);
 begin
-  ShellExecute(0, 'open', 'https://github.com/hdrover/discord-drover', nil, nil, SW_SHOWNORMAL);
+  ShellExecute(0, 'open', 'https://github.com/oviron/discord-drover', nil, nil, SW_SHOWNORMAL);
 end;
 
 procedure TfrmMain.btnInstallClick(Sender: TObject);
@@ -119,10 +159,11 @@ var
   opt: TDroverOptions;
   extraFilenames: TArray<string>;
 begin
-  dllPath := currentProcessDir + DLL_FILENAME;
-  if not FileExists(dllPath) then
+  if (not FileExists(currentProcessDir + DLL_FILENAME_X64)) and (not FileExists(currentProcessDir + DLL_FILENAME_X86)) and
+    (not FileExists(currentProcessDir + DLL_FILENAME)) then
   begin
-    Application.MessageBox(PChar(Format('The file ''%s'' is missing.', [DLL_FILENAME])), messageCaption, MB_ICONERROR);
+    Application.MessageBox(PChar(Format('The files ''%s'' and ''%s'' are missing.', [DLL_FILENAME_X64, DLL_FILENAME_X86])),
+      messageCaption, MB_ICONERROR);
     exit;
   end;
 
@@ -154,8 +195,9 @@ begin
       if not SaveOptions(s, opt) then
         errors.Add(s);
 
-      s := dir + DLL_FILENAME;
-      if not SameText(dllPath, s) and not CopyFile(PChar(dllPath), PChar(s), false) then
+      s := dir + GetTargetDllFilename(IsPhoenixDir(dir));
+      dllPath := DllSourceForDir(currentProcessDir, dir);
+      if (dllPath = '') or (not SameText(dllPath, s) and not CopyFile(PChar(dllPath), PChar(s), false)) then
         errors.Add(s);
 
       for filename in extraFilenames do
@@ -208,7 +250,7 @@ begin
   try
     FindDiscordDirs(dirs);
     for dir in dirs do
-      for filename in [OPTIONS_FILENAME, DLL_FILENAME] + GetExtraFilenames(dir, true) do
+      for filename in [OPTIONS_FILENAME, DLL_FILENAME, PHOENIX_DLL_FILENAME] + GetExtraFilenames(dir, true) do
       begin
         s := dir + filename;
         if FileExists(s) and (not DeleteFile(s)) then
@@ -264,13 +306,23 @@ end;
 
 function TfrmMain.FindMostSuitableOptionsPath: string;
 var
-  dirs: TStringList;
+  dirs, dirsWithOptions: TStringList;
   s, dir: string;
 begin
   dirs := TStringList.Create;
   try
     FindDiscordDirs(dirs);
-    dir := GetNewestDiscordDir(dirs);
+    dirsWithOptions := TStringList.Create;
+    try
+      for s in dirs do
+      begin
+        if FileExists(s + OPTIONS_FILENAME) then
+          dirsWithOptions.Add(s);
+      end;
+      dir := GetNewestDiscordDir(dirsWithOptions);
+    finally
+      dirsWithOptions.Free;
+    end;
   finally
     dirs.Free;
   end;
@@ -292,10 +344,15 @@ end;
 procedure TfrmMain.FindDiscordBaseDirs(list: TStringList);
 var
   reg: TRegistry;
+{$IFDEF FPC}
+  re: TRegExpr;
+{$ELSE}
   match: TMatch;
-  s, app: string;
+{$ENDIF}
+  s, app, localAppData: string;
 const
-  APPS: array [0 .. 2] of string = ('Discord', 'DiscordCanary', 'DiscordPTB');
+  APPS: array [0 .. 3] of string = ('Discord', 'DiscordCanary', 'DiscordPTB', 'DiscordPhoenix');
+  LOCAL_APP_FOLDERS: array [0 .. 2] of string = ('Discord', 'DiscordCanary', 'DiscordPTB');
 begin
   list.Clear;
   list.Sorted := true;
@@ -331,13 +388,41 @@ begin
         s := reg.ReadString('');
         if s <> '' then
         begin
-          match := TRegEx.match(s, '\A"(.+\\)app-');
+{$IFDEF FPC}
+          re := TRegExpr.Create;
+          try
+            re.ModifierI := True;
+            re.Expression := '^"(.+\\)(?:app|phoenix)-';
+            if not re.Exec(s) then
+            begin
+              re.Expression := '^"(.+\\)(?:Discord|DiscordCanary|DiscordPTB)\.exe';
+              if re.Exec(s) then
+              begin
+                s := re.Match[1];
+                if DirectoryExists(s) then
+                  list.Add(s);
+              end;
+            end
+            else
+            begin
+              s := re.Match[1];
+              if DirectoryExists(s) then
+                list.Add(s);
+            end;
+          finally
+            re.Free;
+          end;
+{$ELSE}
+          match := TRegEx.match(s, '\A"(.+\\)(?:app|phoenix)-', [roIgnoreCase]);
+          if not match.Success then
+            match := TRegEx.match(s, '\A"(.+\\)(?:Discord|DiscordCanary|DiscordPTB)\.exe', [roIgnoreCase]);
           if match.Success then
           begin
             s := match.Groups[1].Value;
             if DirectoryExists(s) then
               list.Add(s);
           end;
+{$ENDIF}
         end;
       end;
       reg.CloseKey;
@@ -345,28 +430,47 @@ begin
   finally
     reg.Free;
   end;
+
+  localAppData := GetEnvironmentVariable('LOCALAPPDATA');
+  if localAppData <> '' then
+  begin
+    localAppData := IncludeTrailingPathDelimiter(localAppData);
+    for app in LOCAL_APP_FOLDERS do
+    begin
+      s := IncludeTrailingPathDelimiter(localAppData + app);
+      if DirectoryExists(s) then
+        list.Add(s);
+    end;
+  end;
 end;
 
 procedure TfrmMain.FindDiscordDirs(list: TStringList);
 var
   baseDirs: TStringList;
   subfolders: TArray<string>;
-  s, subfolder, baseDir: string;
+  s, subfolder, baseDir, prefix: string;
 begin
   baseDirs := TStringList.Create;
   try
     FindDiscordBaseDirs(baseDirs);
     for baseDir in baseDirs do
     begin
-      if TDirectory.Exists(baseDir) then
+      if DirectoryExists(baseDir) then
       begin
-        subfolders := TDirectory.GetDirectories(baseDir, 'app-*', TSearchOption.soTopDirectoryOnly);
-        for subfolder in subfolders do
+        for prefix in DISCORD_DIR_PREFIXES do
         begin
-          s := IncludeTrailingPathDelimiter(subfolder);
-          if DirHasDiscordExecutable(s) then
+{$IFDEF FPC}
+          subfolders := GetTopDirectories(baseDir, prefix + '*');
+{$ELSE}
+          subfolders := TDirectory.GetDirectories(baseDir, prefix + '*', TSearchOption.soTopDirectoryOnly);
+{$ENDIF}
+          for subfolder in subfolders do
           begin
-            list.Add(s);
+            s := IncludeTrailingPathDelimiter(subfolder);
+            if DirHasDiscordExecutable(s) then
+            begin
+              list.Add(s);
+            end;
           end;
         end;
       end;
@@ -379,8 +483,12 @@ end;
 function TfrmMain.GetNewestDiscordDir(list: TStringList): string;
 var
   i, partsLen: integer;
-  dir: string;
+  dir, verStr: string;
+{$IFDEF FPC}
+  re: TRegExpr;
+{$ELSE}
   match: TMatch;
+{$ENDIF}
   maxVer, curVer: TVersion;
   parts: TArray<string>;
 begin
@@ -392,10 +500,24 @@ begin
 
   for dir in list do
   begin
-    match := TRegEx.match(dir, 'app-([\d.]+)');
+{$IFDEF FPC}
+    re := TRegExpr.Create;
+    try
+      re.ModifierI := True;
+      re.Expression := '(?:app|phoenix)-([0-9.]+)';
+      if not re.Exec(dir) then
+        continue;
+      verStr := re.Match[1];
+    finally
+      re.Free;
+    end;
+{$ELSE}
+    match := TRegEx.match(dir, '(?:app|phoenix)-([\d.]+)', [roIgnoreCase]);
     if not match.Success then
       continue;
-    parts := match.Groups[1].Value.Split(['.']);
+    verStr := match.Groups[1].Value;
+{$ENDIF}
+    parts := verStr.Split(['.']);
     partsLen := Length(parts);
     for i := 0 to High(curVer) do
     begin

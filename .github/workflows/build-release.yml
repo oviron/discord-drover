@@ -1,0 +1,160 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-win64:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Lazarus (Win64)
+        uses: ollydev/setup-lazarus@v4
+        with:
+          laz-url: https://sourceforge.net/projects/lazarus/files/Lazarus%20Windows%2064%20bits/Lazarus%204.2/lazarus-4.2-fpc-3.2.2-win64.exe
+
+      - name: Build version.x64.dll and drover.exe
+        run: |
+          mkdir -p dist/build
+          fpc -Mdelphiunicode -Px86_64 -Twin64 -O2 -CX -XX -Xs -Sd -FEdist/build -odist/build/version.x64.dll drover.dpr
+          lazbuild --build-mode=Release installer/drover.lpi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-win64
+          path: |
+            dist/build/version.x64.dll
+            dist/build/drover.exe
+
+  build-win32:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Lazarus (Win32)
+        uses: ollydev/setup-lazarus@v4
+        with:
+          laz-url: https://sourceforge.net/projects/lazarus/files/Lazarus%20Windows%2032%20bits/Lazarus%204.2/lazarus-4.2-fpc-3.2.2-win32.exe
+
+      - name: Build version.x86.dll
+        run: |
+          mkdir -p dist/build
+          fpc -Mdelphiunicode -Pi386 -Twin32 -O2 -CX -XX -Xs -Sd -FEdist/build -odist/build/version.x86.dll drover.dpr
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-win32
+          path: dist/build/version.x86.dll
+
+  verify-and-package:
+    needs: [build-win64, build-win32]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: build-*
+          path: dist/build
+          merge-multiple: true
+
+      - name: Verify PE headers, exports, and naked forwarding stubs
+        run: |
+          python3 -m pip install --quiet pefile capstone
+          python3 - <<'PY'
+          import pefile
+          from capstone import Cs, CS_ARCH_X86, CS_MODE_64, CS_MODE_32
+
+          EXPECTED_EXPORTS = {
+              # version.dll (17)
+              "GetFileVersionInfoA", "GetFileVersionInfoByHandle",
+              "GetFileVersionInfoExA", "GetFileVersionInfoExW",
+              "GetFileVersionInfoSizeA", "GetFileVersionInfoSizeExA",
+              "GetFileVersionInfoSizeExW", "GetFileVersionInfoSizeW",
+              "GetFileVersionInfoW", "VerFindFileA", "VerFindFileW",
+              "VerInstallFileA", "VerInstallFileW", "VerLanguageNameA",
+              "VerLanguageNameW", "VerQueryValueA", "VerQueryValueW",
+              # CoreMessaging.dll (31)
+              "CoreUICallComputeMaximumMessageSize", "CoreUICallCreateConversationHost",
+              "CoreUICallCreateEndpointHost", "CoreUICallCreateEndpointHostWithSendPriority",
+              "CoreUICallGetAddressOfParameterInBuffer", "CoreUICallReceive",
+              "CoreUICallSend", "CoreUICallSendVaList", "CoreUIConfigureTestHost",
+              "CoreUIConfigureUserIntegration", "CoreUICreate",
+              "CoreUICreateAnonymousStream", "CoreUICreateEx",
+              "CoreUIInitializeTestService", "CoreUIOpenExisting",
+              "CoreUIRouteToTestRegistrar", "CoreUIUninitializeTestService",
+              "CreateDispatcherQueueController", "CreateDispatcherQueueForCurrentThread",
+              "DllCanUnloadNow", "DllGetActivationFactory", "DllGetClassObject",
+              "GetDispatcherQueueForCurrentThread", "MsgBlobCreateShared",
+              "MsgBlobCreateStack", "MsgBufferShare", "MsgRelease",
+              "MsgStringCreateShared", "MsgStringCreateStack",
+              "ServiceMain", "SvchostPushServiceGlobals",
+          }
+
+          def check_dll(path, expected_machine, cs_mode):
+              pe = pefile.PE(path)
+              machine = pe.FILE_HEADER.Machine
+              assert machine == expected_machine, f"{path}: expected machine {hex(expected_machine)}, got {hex(machine)}"
+              exports = {}
+              for sym in pe.DIRECTORY_ENTRY_EXPORT.symbols:
+                  if sym.name:
+                      exports[sym.name.decode("ascii")] = sym.address
+              missing = EXPECTED_EXPORTS - set(exports.keys())
+              assert not missing, f"{path}: missing exports: {sorted(missing)}"
+
+              cs = Cs(CS_ARCH_X86, cs_mode)
+              for probe in ("VerQueryValueW", "CreateDispatcherQueueController"):
+                  rva = exports[probe]
+                  code = pe.get_data(rva, 16)
+                  insns = list(cs.disasm(code, pe.OPTIONAL_HEADER.ImageBase + rva))
+                  assert insns, f"{path}: failed to disassemble {probe}"
+                  first = insns[0]
+                  print(f"{path} [{probe}]: {first.mnemonic} {first.op_str} (bytes={code[:6].hex()})")
+                  assert first.mnemonic == "jmp", f"{path} [{probe}]: expected jmp, got {first.mnemonic} {first.op_str}"
+
+          check_dll("dist/build/version.x64.dll", 0x8664, CS_MODE_64)
+          check_dll("dist/build/version.x86.dll", 0x014c, CS_MODE_32)
+
+          exe = pefile.PE("dist/build/drover.exe")
+          assert exe.FILE_HEADER.Machine == 0x8664, f"drover.exe: unexpected machine {hex(exe.FILE_HEADER.Machine)}"
+          print("All PE, export, and stub checks passed!")
+          PY
+
+      - name: Package release archive
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF_NAME}"
+          else
+            VERSION="master-${GITHUB_SHA::7}"
+          fi
+          echo "ARCHIVE_NAME=drover-${VERSION}.zip" >> "$GITHUB_ENV"
+          mkdir -p staging
+          cp dist/build/drover.exe dist/build/version.x64.dll dist/build/version.x86.dll dist/drover.ini dist/drover-packet.bin staging/
+          (cd staging && zip -9 "../drover-${VERSION}.zip" *)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drover-package
+          path: drover-*.zip
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: drover-*.zip
+          generate_release_notes: true
