@@ -60,6 +60,7 @@ type
     procedure ProcessProxyTypeRadioButtonValue;
     procedure ProcessAuthCheckBoxValue;
     function ValidateAndPrepareProxySettings(var url: string): boolean;
+    procedure ShowMsg(const text: string; flags: LongInt);
   public
     { Public declarations }
   end;
@@ -146,9 +147,22 @@ begin
   self.ActiveControl := btnInstall;
 end;
 
+procedure TfrmMain.ShowMsg(const text: string; flags: LongInt);
+begin
+{$IFDEF FPC}
+  MessageBoxW(Handle, PWideChar(UnicodeString(text)), PWideChar(UnicodeString(Application.Title)), flags);
+{$ELSE}
+  Application.MessageBox(PChar(text), messageCaption, flags);
+{$ENDIF}
+end;
+
 procedure TfrmMain.miAboutClick(Sender: TObject);
 begin
+{$IFDEF FPC}
+  ShellExecuteW(0, 'open', 'https://github.com/oviron/discord-drover', nil, nil, SW_SHOWNORMAL);
+{$ELSE}
   ShellExecute(0, 'open', 'https://github.com/oviron/discord-drover', nil, nil, SW_SHOWNORMAL);
+{$ENDIF}
 end;
 
 procedure TfrmMain.btnInstallClick(Sender: TObject);
@@ -162,8 +176,7 @@ begin
   if (not FileExists(currentProcessDir + DLL_FILENAME_X64)) and (not FileExists(currentProcessDir + DLL_FILENAME_X86)) and
     (not FileExists(currentProcessDir + DLL_FILENAME)) then
   begin
-    Application.MessageBox(PChar(Format('The files ''%s'' and ''%s'' are missing.', [DLL_FILENAME_X64, DLL_FILENAME_X86])),
-      messageCaption, MB_ICONERROR);
+    ShowMsg(Format('The files ''%s'' and ''%s'' are missing.', [DLL_FILENAME_X64, DLL_FILENAME_X86]), MB_ICONERROR);
     exit;
   end;
 
@@ -179,7 +192,7 @@ begin
     FindDiscordDirs(dirs);
     if dirs.Count = 0 then
     begin
-      Application.MessageBox('The Discord folder was not found.', messageCaption, MB_ICONERROR);
+      ShowMsg('The Discord folder was not found.', MB_ICONERROR);
       exit;
     end;
 
@@ -230,7 +243,7 @@ begin
     end
     else
     begin
-      Application.MessageBox('Installation complete!', messageCaption, MB_ICONINFORMATION);
+      ShowMsg('Installation complete!', MB_ICONINFORMATION);
     end;
   finally
     dirs.Free;
@@ -277,8 +290,7 @@ begin
     end
     else
     begin
-      Application.MessageBox('Uninstallation complete. All files have been successfully removed.', messageCaption,
-        MB_ICONINFORMATION);
+      ShowMsg('Uninstallation complete. All files have been successfully removed.', MB_ICONINFORMATION);
     end;
   finally
     dirs.Free;
@@ -576,7 +588,7 @@ begin
   if IsDiscordRunning then
   begin
     result := true;
-    Application.MessageBox('Please exit Discord before proceeding.', messageCaption, MB_ICONERROR);
+    ShowMsg('Please exit Discord before proceeding.', MB_ICONERROR);
   end
   else
   begin
@@ -639,17 +651,17 @@ begin
 
   if proto = '' then
   begin
-    Application.MessageBox('Protocol is not specified.', messageCaption, MB_ICONERROR);
+    ShowMsg('Protocol is not specified.', MB_ICONERROR);
     exit;
   end;
   if host = '' then
   begin
-    Application.MessageBox('Invalid host specified.', messageCaption, MB_ICONERROR);
+    ShowMsg('Invalid host specified.', MB_ICONERROR);
     exit;
   end;
   if (port < 1) or (port > 65535) then
   begin
-    Application.MessageBox('Invalid port specified.', messageCaption, MB_ICONERROR);
+    ShowMsg('Invalid port specified.', MB_ICONERROR);
     exit;
   end;
 
@@ -657,14 +669,14 @@ begin
   begin
     if proto = PROTO_SOCKS5 then
     begin
-      Application.MessageBox
+      ShowMsg
         ('Authentication for SOCKS5 is not supported in the current version. Please use an unprotected proxy or switch to HTTP if authentication is required.',
-        messageCaption, MB_ICONERROR);
+        MB_ICONERROR);
       exit;
     end;
     if (login = '') or (password = '') then
     begin
-      Application.MessageBox('Fill in Login and Password or uncheck Authentication.', messageCaption, MB_ICONERROR);
+      ShowMsg('Fill in Login and Password or uncheck Authentication.', MB_ICONERROR);
       exit;
     end;
   end;
