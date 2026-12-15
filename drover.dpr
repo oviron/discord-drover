@@ -164,7 +164,7 @@ begin
         end;
       until FindNext(sr) <> 0;
     finally
-      FindClose(sr);
+      SysUtils.FindClose(sr);
     end;
   end;
 end;
@@ -636,14 +636,23 @@ begin
       if (srcDllPath <> '') and DirHasDiscordExecutable(dir) and not FileExists(dstOptionsPath) and
         not FileExists(dstDllPath) then
       begin
+        {$IFDEF FPC}
+        CopyFileW(PWideChar(UnicodeString(srcOptionsPath)), PWideChar(UnicodeString(dstOptionsPath)), true);
+        CopyFileW(PWideChar(UnicodeString(srcDllPath)), PWideChar(UnicodeString(dstDllPath)), true);
+        {$ELSE}
         CopyFile(PChar(srcOptionsPath), PChar(dstOptionsPath), true);
         CopyFile(PChar(srcDllPath), PChar(dstDllPath), true);
+        {$ENDIF}
 
         for filename in extraFilenames do
         begin
           srcPath := currentProcessDir + filename;
           if FileExists(srcPath) then
+            {$IFDEF FPC}
+            CopyFileW(PWideChar(UnicodeString(srcPath)), PWideChar(UnicodeString(dir + filename)), true);
+            {$ELSE}
             CopyFile(PChar(srcPath), PChar(dir + filename), true);
+            {$ENDIF}
         end;
       end;
     end;
@@ -1023,11 +1032,11 @@ end;
 
 function GetSystemFolder: string;
 var
-  s: string;
+  s: UnicodeString;
 begin
   SetLength(s, MAX_PATH);
-  GetSystemDirectory(PChar(s), MAX_PATH);
-  result := IncludeTrailingPathDelimiter(PChar(s));
+  GetSystemDirectoryW(PWideChar(s), MAX_PATH);
+  result := IncludeTrailingPathDelimiter(PWideChar(s));
 end;
 
 procedure LoadOriginalSystemDll;
@@ -1036,7 +1045,7 @@ var
 begin
   if SameText(ExtractFileName(currentModulePath), PHOENIX_DLL_FILENAME) then
   begin
-    hOriginal := LoadLibrary(PChar(GetSystemFolder + PHOENIX_DLL_FILENAME));
+    hOriginal := LoadLibraryW(PWideChar(UnicodeString(GetSystemFolder + PHOENIX_DLL_FILENAME)));
     if hOriginal = 0 then
       raise Exception.Create('Error.');
 
@@ -1074,7 +1083,7 @@ begin
     exit;
   end;
 
-  hOriginal := LoadLibrary(PChar(GetSystemFolder + 'version.dll'));
+  hOriginal := LoadLibraryW(PWideChar(UnicodeString(GetSystemFolder + 'version.dll')));
   if hOriginal = 0 then
     raise Exception.Create('Error.');
 
@@ -1148,7 +1157,7 @@ exports
   MySvchostPushServiceGlobals index 48 name 'SvchostPushServiceGlobals';
 
 var
-  hWinHttp: THandle;
+  hWinHttp, hKernel32, hAdvapi32, hWs2: THandle;
   pWinHttpGetIEProxy: pointer;
 
 begin
@@ -1170,33 +1179,43 @@ begin
 
   BuildCommandLineCache;
 
-  RealGetEnvironmentVariableW := InterceptCreate(@GetEnvironmentVariableW, @MyGetEnvironmentVariableW, nil);
+  hKernel32 := GetModuleHandleW('kernel32.dll');
+  hAdvapi32 := GetModuleHandleW('advapi32.dll');
+  hWs2 := GetModuleHandleW('ws2_32.dll');
+
+  RealGetEnvironmentVariableW := InterceptCreate(Pointer(GetProcAddress(hKernel32, 'GetEnvironmentVariableW')),
+    Pointer(@MyGetEnvironmentVariableW), nil);
 
   if proxyValue.isSpecified and (not isPhoenixProcess) then
   begin
-    RealRegQueryValueExW := InterceptCreate(@RegQueryValueExW, @MyRegQueryValueExW, nil);
-    RealRegGetValueW := InterceptCreate(@DroverRegGetValueW, @MyRegGetValueW, nil);
+    RealRegQueryValueExW := InterceptCreate(Pointer(GetProcAddress(hAdvapi32, 'RegQueryValueExW')),
+      Pointer(@MyRegQueryValueExW), nil);
+    RealRegGetValueW := InterceptCreate(Pointer(GetProcAddress(hAdvapi32, 'RegGetValueW')),
+      Pointer(@MyRegGetValueW), nil);
   end;
 
-  RealCreateProcessW := InterceptCreate(@CreateProcessW, @MyCreateProcessW, nil);
-  RealExitProcess := InterceptCreate(@ExitProcess, @MyExitProcess, nil);
-  RealGetCommandLineW := InterceptCreate(@GetCommandLineW, @MyGetCommandLineW, nil);
+  RealCreateProcessW := InterceptCreate(Pointer(GetProcAddress(hKernel32, 'CreateProcessW')),
+    Pointer(@MyCreateProcessW), nil);
+  RealExitProcess := InterceptCreate(Pointer(GetProcAddress(hKernel32, 'ExitProcess')),
+    Pointer(@MyExitProcess), nil);
+  RealGetCommandLineW := InterceptCreate(Pointer(GetProcAddress(hKernel32, 'GetCommandLineW')),
+    Pointer(@MyGetCommandLineW), nil);
 
-  RealSocket := InterceptCreate(@socket, @MySocket, nil);
-  RealWSASocket := InterceptCreate(@WSASocket, @MyWSASocket, nil);
-  RealWSASend := InterceptCreate(@WSASend, @MyWSASend, nil);
-  RealWSASendTo := InterceptCreate(@WSASendTo, @MyWSASendTo, nil);
-  RealSendTo := InterceptCreate(@sendto, @MySendTo, nil);
-  RealSend := InterceptCreate(@send, @MySend, nil);
-  RealRecv := InterceptCreate(@recv, @MyRecv, nil);
+  RealSocket := InterceptCreate(Pointer(GetProcAddress(hWs2, 'socket')), Pointer(@MySocket), nil);
+  RealWSASocket := InterceptCreate(Pointer(GetProcAddress(hWs2, 'WSASocketW')), Pointer(@MyWSASocket), nil);
+  RealWSASend := InterceptCreate(Pointer(GetProcAddress(hWs2, 'WSASend')), Pointer(@MyWSASend), nil);
+  RealWSASendTo := InterceptCreate(Pointer(GetProcAddress(hWs2, 'WSASendTo')), Pointer(@MyWSASendTo), nil);
+  RealSendTo := InterceptCreate(Pointer(GetProcAddress(hWs2, 'sendto')), Pointer(@MySendTo), nil);
+  RealSend := InterceptCreate(Pointer(GetProcAddress(hWs2, 'send')), Pointer(@MySend), nil);
+  RealRecv := InterceptCreate(Pointer(GetProcAddress(hWs2, 'recv')), Pointer(@MyRecv), nil);
 
-  hWinHttp := GetModuleHandle('winhttp.dll');
+  hWinHttp := GetModuleHandleW('winhttp.dll');
   if hWinHttp <> 0 then
   begin
     pWinHttpGetIEProxy := GetProcAddress(hWinHttp, 'WinHttpGetIEProxyConfigForCurrentUser');
     if pWinHttpGetIEProxy <> nil then
-      RealWinHttpGetIEProxyConfigForCurrentUser := InterceptCreate(pWinHttpGetIEProxy,
-        @MyWinHttpGetIEProxyConfigForCurrentUser, nil);
+      RealWinHttpGetIEProxyConfigForCurrentUser := InterceptCreate(Pointer(pWinHttpGetIEProxy),
+        Pointer(@MyWinHttpGetIEProxyConfigForCurrentUser), nil);
   end;
 
 end.

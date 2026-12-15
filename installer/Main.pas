@@ -95,7 +95,7 @@ begin
         end;
       until FindNext(sr) <> 0;
     finally
-      FindClose(sr);
+      SysUtils.FindClose(sr);
     end;
   end;
 end;
@@ -197,14 +197,16 @@ begin
 
       s := dir + GetTargetDllFilename(IsPhoenixDir(dir));
       dllPath := DllSourceForDir(currentProcessDir, dir);
-      if (dllPath = '') or (not SameText(dllPath, s) and not CopyFile(PChar(dllPath), PChar(s), false)) then
+      if (dllPath = '') or (not SameText(dllPath, s) and
+        not {$IFDEF FPC}CopyFileW(PWideChar(UnicodeString(dllPath)), PWideChar(UnicodeString(s)), false){$ELSE}CopyFile(PChar(dllPath), PChar(s), false){$ENDIF}) then
         errors.Add(s);
 
       for filename in extraFilenames do
       begin
         srcPath := currentProcessDir + filename;
         dstPath := dir + filename;
-        if FileExists(srcPath) and not SameText(srcPath, dstPath) and not CopyFile(PChar(srcPath), PChar(dstPath), false)
+        if FileExists(srcPath) and not SameText(srcPath, dstPath) and
+          not {$IFDEF FPC}CopyFileW(PWideChar(UnicodeString(srcPath)), PWideChar(UnicodeString(dstPath)), false){$ELSE}CopyFile(PChar(srcPath), PChar(dstPath), false){$ENDIF}
         then
           errors.Add(dstPath);
       end;
