@@ -500,6 +500,7 @@ var
   dir, verStr: string;
 {$IFDEF FPC}
   re: TRegExpr;
+  slParts: TStringList;
 {$ELSE}
   match: TMatch;
 {$ENDIF}
@@ -531,7 +532,21 @@ begin
       continue;
     verStr := match.Groups[1].Value;
 {$ENDIF}
+{$IFDEF FPC}
+    slParts := TStringList.Create;
+    try
+      slParts.Delimiter := '.';
+      slParts.StrictDelimiter := True;
+      slParts.DelimitedText := verStr;
+      SetLength(parts, slParts.Count);
+      for i := 0 to slParts.Count - 1 do
+        parts[i] := slParts[i];
+    finally
+      slParts.Free;
+    end;
+{$ELSE}
     parts := verStr.Split(['.']);
+{$ENDIF}
     partsLen := Length(parts);
     for i := 0 to High(curVer) do
     begin
