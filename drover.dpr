@@ -1184,30 +1184,30 @@ begin
   hWs2 := GetModuleHandleW('ws2_32.dll');
 
   RealGetEnvironmentVariableW := InterceptCreate(Pointer(GetProcAddress(hKernel32, 'GetEnvironmentVariableW')),
-    Pointer(@MyGetEnvironmentVariableW), nil);
+    Pointer(@MyGetEnvironmentVariableW), nil, DefaultInterceptOptions);
 
   if proxyValue.isSpecified and (not isPhoenixProcess) then
   begin
     RealRegQueryValueExW := InterceptCreate(Pointer(GetProcAddress(hAdvapi32, 'RegQueryValueExW')),
-      Pointer(@MyRegQueryValueExW), nil);
+      Pointer(@MyRegQueryValueExW), nil, DefaultInterceptOptions);
     RealRegGetValueW := InterceptCreate(Pointer(GetProcAddress(hAdvapi32, 'RegGetValueW')),
-      Pointer(@MyRegGetValueW), nil);
+      Pointer(@MyRegGetValueW), nil, DefaultInterceptOptions);
   end;
 
   RealCreateProcessW := InterceptCreate(Pointer(GetProcAddress(hKernel32, 'CreateProcessW')),
-    Pointer(@MyCreateProcessW), nil);
+    Pointer(@MyCreateProcessW), nil, DefaultInterceptOptions);
   RealExitProcess := InterceptCreate(Pointer(GetProcAddress(hKernel32, 'ExitProcess')),
-    Pointer(@MyExitProcess), nil);
+    Pointer(@MyExitProcess), nil, DefaultInterceptOptions);
   RealGetCommandLineW := InterceptCreate(Pointer(GetProcAddress(hKernel32, 'GetCommandLineW')),
-    Pointer(@MyGetCommandLineW), nil);
+    Pointer(@MyGetCommandLineW), nil, DefaultInterceptOptions);
 
-  RealSocket := InterceptCreate(Pointer(GetProcAddress(hWs2, 'socket')), Pointer(@MySocket), nil);
-  RealWSASocket := InterceptCreate(Pointer(GetProcAddress(hWs2, 'WSASocketW')), Pointer(@MyWSASocket), nil);
-  RealWSASend := InterceptCreate(Pointer(GetProcAddress(hWs2, 'WSASend')), Pointer(@MyWSASend), nil);
-  RealWSASendTo := InterceptCreate(Pointer(GetProcAddress(hWs2, 'WSASendTo')), Pointer(@MyWSASendTo), nil);
-  RealSendTo := InterceptCreate(Pointer(GetProcAddress(hWs2, 'sendto')), Pointer(@MySendTo), nil);
-  RealSend := InterceptCreate(Pointer(GetProcAddress(hWs2, 'send')), Pointer(@MySend), nil);
-  RealRecv := InterceptCreate(Pointer(GetProcAddress(hWs2, 'recv')), Pointer(@MyRecv), nil);
+  RealSocket := InterceptCreate(Pointer(GetProcAddress(hWs2, 'socket')), Pointer(@MySocket), nil, DefaultInterceptOptions);
+  RealWSASocket := InterceptCreate(Pointer(GetProcAddress(hWs2, 'WSASocketW')), Pointer(@MyWSASocket), nil, DefaultInterceptOptions);
+  RealWSASend := InterceptCreate(Pointer(GetProcAddress(hWs2, 'WSASend')), Pointer(@MyWSASend), nil, DefaultInterceptOptions);
+  RealWSASendTo := InterceptCreate(Pointer(GetProcAddress(hWs2, 'WSASendTo')), Pointer(@MyWSASendTo), nil, DefaultInterceptOptions);
+  RealSendTo := InterceptCreate(Pointer(GetProcAddress(hWs2, 'sendto')), Pointer(@MySendTo), nil, DefaultInterceptOptions);
+  RealSend := InterceptCreate(Pointer(GetProcAddress(hWs2, 'send')), Pointer(@MySend), nil, DefaultInterceptOptions);
+  RealRecv := InterceptCreate(Pointer(GetProcAddress(hWs2, 'recv')), Pointer(@MyRecv), nil, DefaultInterceptOptions);
 
   hWinHttp := GetModuleHandleW('winhttp.dll');
   if hWinHttp <> 0 then
@@ -1215,7 +1215,7 @@ begin
     pWinHttpGetIEProxy := GetProcAddress(hWinHttp, 'WinHttpGetIEProxyConfigForCurrentUser');
     if pWinHttpGetIEProxy <> nil then
       RealWinHttpGetIEProxyConfigForCurrentUser := InterceptCreate(Pointer(pWinHttpGetIEProxy),
-        Pointer(@MyWinHttpGetIEProxyConfigForCurrentUser), nil);
+        Pointer(@MyWinHttpGetIEProxyConfigForCurrentUser), nil, DefaultInterceptOptions);
   end;
 
 end.
