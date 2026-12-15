@@ -28,7 +28,9 @@ jobs:
       - name: Build version.x64.dll and drover.exe
         run: |
           mkdir -p dist/build
-          fpc -Mdelphiunicode -Px86_64 -Twin64 -O2 -CX -XX -Xs -Sd -FEdist/build -odist/build/version.x64.dll drover.dpr
+          LAZ_DIR="$(dirname "$(command -v lazbuild)")"
+          FPC_BIN="$(find "$LAZ_DIR/fpc" -name fpc.exe | head -n 1)"
+          "$FPC_BIN" -Mdelphiunicode -Px86_64 -Twin64 -O2 -CX -XX -Xs -Sd -FEdist/build -odist/build/version.x64.dll drover.dpr
           lazbuild --build-mode=Release installer/drover.lpi
 
       - uses: actions/upload-artifact@v4
@@ -54,7 +56,9 @@ jobs:
       - name: Build version.x86.dll
         run: |
           mkdir -p dist/build
-          fpc -Mdelphiunicode -Pi386 -Twin32 -O2 -CX -XX -Xs -Sd -FEdist/build -odist/build/version.x86.dll drover.dpr
+          LAZ_DIR="$(dirname "$(command -v lazbuild)")"
+          FPC_BIN="$(find "$LAZ_DIR/fpc" -name fpc.exe | head -n 1)"
+          "$FPC_BIN" -Mdelphiunicode -Pi386 -Twin32 -O2 -CX -XX -Xs -Sd -FEdist/build -odist/build/version.x86.dll drover.dpr
 
       - uses: actions/upload-artifact@v4
         with:
