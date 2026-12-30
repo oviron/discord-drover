@@ -84,6 +84,15 @@ begin
     CopyFileW(PWideChar(backupPath), PWideChar(target), not overwriteExisting);
 end;
 
+// The address of LoadLibraryW is valid only in a process of the same bitness.
+function HasOwnBitness(hProcess: THandle): boolean;
+var
+  ownWow64, targetWow64: BOOL;
+begin
+  result := IsWow64Process(GetCurrentProcess, ownWow64) and IsWow64Process(hProcess, targetWow64) and
+    (ownWow64 = targetWow64);
+end;
+
 function InjectDllIntoProcess(hProcess: THandle; const dllFullPath: string): boolean;
 var
   allocSize, bytesWritten: SIZE_T;
@@ -92,6 +101,8 @@ var
   threadId, waitRes: DWORD;
 begin
   result := false;
+  if not HasOwnBitness(hProcess) then
+    exit;
   allocSize := SIZE_T(Length(dllFullPath) + 1) * SizeOf(WideChar);
   remoteMem := VirtualAllocEx(hProcess, nil, allocSize, MEM_COMMIT or MEM_RESERVE, PAGE_READWRITE);
   if remoteMem = nil then

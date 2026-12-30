@@ -2,10 +2,16 @@ unit Main;
 
 interface
 
+{$IFDEF FPC}
+uses
+  Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms, Dialogs, StdCtrls, ExtCtrls, Registry, JwaTlHelp32,
+  Menus, ShellApi, Windows, FpcCompat, Options, DiscordFolders;
+{$ELSE}
 uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants, System.Classes, Vcl.Graphics,
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, System.Win.Registry, System.RegularExpressions,
   Options, TlHelp32, Vcl.Menus, ShellApi, DiscordFolders;
+{$ENDIF}
 
 type
   TfrmMain = class(TForm)
@@ -41,9 +47,8 @@ type
 
     function FindMostSuitableOptionsPath: string;
     procedure FindDiscordBaseDirs(list: TStringList);
-    procedure InstallFilesIntoDir(const dir, dllPath: string; const opt: TDroverOptions; errors: TStringList);
-    procedure InstallRootInBaseDir(const baseDir, launcherSrcPath, dllPath: string; const opt: TDroverOptions;
-      errors: TStringList);
+    procedure InstallFilesIntoDir(const dir: string; isWin64: boolean; const opt: TDroverOptions; errors: TStringList);
+    procedure InstallRootInBaseDir(const baseDir: string; const opt: TDroverOptions; errors: TStringList);
     function IsDiscordRunning: boolean;
     function ShowDiscordRunningMessage: boolean;
     function ShowRunFromDiscordFolderMessage(baseDirs: TStringList): boolean;
@@ -59,7 +64,11 @@ var
 
 implementation
 
+{$IFDEF FPC}
+{$R *.lfm}
+{$ELSE}
 {$R *.dfm}
+{$ENDIF}
 
 procedure TfrmMain.FormCreate(Sender: TObject);
 var
@@ -108,17 +117,26 @@ end;
 
 procedure TfrmMain.miAboutClick(Sender: TObject);
 begin
-  ShellExecute(0, 'open', 'https://github.com/hdrover/discord-drover', nil, nil, SW_SHOWNORMAL);
+  ShellExecuteW(0, 'open', 'https://github.com/oviron/discord-drover', nil, nil, SW_SHOWNORMAL);
+end;
+
+procedure ShowMessageBox(const Text: string; flags: integer);
+begin
+{$IFDEF FPC}
+  MessageBoxW(Application.MainFormHandle, PChar(Text), PChar(string(Application.Title)), flags);
+{$ELSE}
+  Application.MessageBox(PChar(Text), PChar(Application.Title), flags);
+{$ENDIF}
 end;
 
 procedure ShowError(const Text: string);
 begin
-  Application.MessageBox(PChar(Text), PChar(Application.Title), MB_ICONERROR);
+  ShowMessageBox(Text, MB_ICONERROR);
 end;
 
 procedure ShowInfo(const Text: string);
 begin
-  Application.MessageBox(PChar(Text), PChar(Application.Title), MB_ICONINFORMATION);
+  ShowMessageBox(Text, MB_ICONINFORMATION);
 end;
 
 procedure ShowErrorList(const Title, Text: string; errors: TStringList);
@@ -157,16 +175,42 @@ begin
   result := HasRootLauncher(baseDir) or (Length(GetAppHostDirs(baseDir)) > 0);
 end;
 
-procedure TfrmMain.InstallFilesIntoDir(const dir, dllPath: string; const opt: TDroverOptions; errors: TStringList);
+procedure DeleteDroverFiles(const folder: string; const filenames: TArray<string>; errors: TStringList);
 var
-  srcPath, dstPath, s: string;
+  filename, s: string;
+begin
+  for filename in filenames do
+  begin
+    s := folder + filename;
+    if FileExists(s) and (not DeleteFile(s)) then
+      errors.Add(s);
+  end;
+end;
+
+// v0.10 and v0.11 of this fork put a DLL into the phoenix-* folders themselves. Without drover.ini
+// beside it the file is not ours.
+procedure DeleteOldPhoenixFiles(const baseDir: string; errors: TStringList);
+var
+  dir: string;
+begin
+  for dir in GetPhoenixDirs(baseDir) do
+    if FileExists(dir + OPTIONS_FILENAME) then
+      DeleteDroverFiles(dir, [OLD_PHOENIX_DLL_FILENAME, DLL_FILENAME, PACKET_FILENAME, DLL_FILENAME_X64,
+        DLL_FILENAME_X86, OPTIONS_FILENAME], errors);
+end;
+
+procedure TfrmMain.InstallFilesIntoDir(const dir: string; isWin64: boolean; const opt: TDroverOptions;
+  errors: TStringList);
+var
+  dllPath, srcPath, dstPath, s: string;
 begin
   s := dir + OPTIONS_FILENAME;
   if not SaveOptions(s, opt) then
     errors.Add(s);
 
   s := dir + DLL_FILENAME;
-  if not CopyFile(PChar(dllPath), PChar(s), false) then
+  dllPath := FindDllForBitness(currentProcessDir, isWin64);
+  if (dllPath = '') or (not CopyFile(PChar(dllPath), PChar(s), false)) then
     errors.Add(s);
 
   srcPath := currentProcessDir + PACKET_FILENAME;
@@ -180,18 +224,23 @@ begin
     errors.Add(dstPath);
 end;
 
-procedure TfrmMain.InstallRootInBaseDir(const baseDir, launcherSrcPath, dllPath: string; const opt: TDroverOptions;
-  errors: TStringList);
+procedure TfrmMain.InstallRootInBaseDir(const baseDir: string; const opt: TDroverOptions; errors: TStringList);
 var
-  appPath, origPath, backupPath: string;
+  launcherSrcPath, appPath, origPath, backupPath, filename: string;
   errorCount: integer;
-  ok: boolean;
+  ok, isWin64: boolean;
 begin
+  isWin64 := IsWin64DiscordRoot(baseDir);
+  launcherSrcPath := FindLauncherForBitness(currentProcessDir, isWin64);
   // Pre-stage root files even without a root launcher so future updates adding one are intercepted
   errorCount := errors.Count;
-  InstallFilesIntoDir(baseDir, dllPath, opt, errors);
+  InstallFilesIntoDir(baseDir, isWin64, opt, errors);
+  for filename in TArray<string>.Create(DLL_FILENAME_X64, DLL_FILENAME_X86) do
+    if FileExists(currentProcessDir + filename) and
+      (not CopyFile(PChar(currentProcessDir + filename), PChar(baseDir + filename), false)) then
+      errors.Add(baseDir + filename);
   backupPath := baseDir + BACKUP_LAUNCHER_FILENAME;
-  if CopyFile(PChar(launcherSrcPath), PChar(backupPath), false) then
+  if (launcherSrcPath <> '') and CopyFile(PChar(launcherSrcPath), PChar(backupPath), false) then
     RemoveMarkOfTheWeb(backupPath)
   else
     errors.Add(backupPath);
@@ -224,21 +273,21 @@ end;
 procedure TfrmMain.btnInstallClick(Sender: TObject);
 var
   baseDirs, errors: TStringList;
-  baseDir, appDir, dllPath, launcherSrcPath: string;
+  baseDir, appDir: string;
   opt: TDroverOptions;
   foundRoots: integer;
 begin
-  dllPath := currentProcessDir + DLL_FILENAME;
-  if not FileExists(dllPath) then
+  if (FindDllForBitness(currentProcessDir, true) = '') and (FindDllForBitness(currentProcessDir, false) = '') then
   begin
-    ShowError(Format('The file ''%s'' is missing.', [DLL_FILENAME]));
+    ShowError(Format('The files ''%s'' and ''%s'' are missing.', [DLL_FILENAME_X64, DLL_FILENAME_X86]));
     exit;
   end;
 
-  launcherSrcPath := currentProcessDir + BACKUP_LAUNCHER_FILENAME;
-  if not IsDroverShim(launcherSrcPath) then
+  if (FindLauncherForBitness(currentProcessDir, true) = '') and (FindLauncherForBitness(currentProcessDir, false) = '')
+  then
   begin
-    ShowError(Format('The file ''%s'' is missing or corrupted.', [BACKUP_LAUNCHER_FILENAME]));
+    ShowError(Format('The files ''%s'' and ''%s'' are missing or corrupted.',
+      [LAUNCHER_FILENAME_X64, LAUNCHER_FILENAME_X86]));
     exit;
   end;
 
@@ -261,10 +310,11 @@ begin
       if not IsInstallTarget(baseDir) then
         continue;
 
-      InstallRootInBaseDir(baseDir, launcherSrcPath, dllPath, opt, errors);
+      InstallRootInBaseDir(baseDir, opt, errors);
+      DeleteOldPhoenixFiles(baseDir, errors);
       Inc(foundRoots);
       for appDir in GetAppHostDirs(baseDir) do
-        InstallFilesIntoDir(appDir, dllPath, opt, errors);
+        InstallFilesIntoDir(appDir, IsWin64DiscordDir(appDir), opt, errors);
     end;
 
     if foundRoots = 0 then
@@ -289,19 +339,6 @@ procedure TfrmMain.btnUninstallClick(Sender: TObject);
 var
   baseDirs, errors: TStringList;
   baseDir, appDir, appPath, origPath: string;
-
-  procedure DeleteDroverFiles(const folder: string; const filenames: TArray<string>);
-  var
-    filename, s: string;
-  begin
-    for filename in filenames do
-    begin
-      s := folder + filename;
-      if FileExists(s) and (not DeleteFile(s)) then
-        errors.Add(s);
-    end;
-  end;
-
 begin
   if ShowDiscordRunningMessage then
     exit;
@@ -341,9 +378,12 @@ begin
         end;
       end;
 
-      DeleteDroverFiles(baseDir, [BACKUP_LAUNCHER_FILENAME, OPTIONS_FILENAME, DLL_FILENAME, PACKET_FILENAME]);
+      DeleteDroverFiles(baseDir, [BACKUP_LAUNCHER_FILENAME, OPTIONS_FILENAME, DLL_FILENAME, PACKET_FILENAME,
+        DLL_FILENAME_X64, DLL_FILENAME_X86], errors);
+      DeleteOldPhoenixFiles(baseDir, errors);
       for appDir in GetAppHostDirs(baseDir) do
-        DeleteDroverFiles(appDir, [OPTIONS_FILENAME, DLL_FILENAME, PACKET_FILENAME]);
+        DeleteDroverFiles(appDir, [OPTIONS_FILENAME, DLL_FILENAME, PACKET_FILENAME, DLL_FILENAME_X64,
+          DLL_FILENAME_X86], errors);
     end;
 
     if errors.Count > 0 then
@@ -466,6 +506,16 @@ begin
   finally
     reg.Free;
   end;
+
+  // The registry entries may be missing or point elsewhere after a manual move or a broken update
+  s := GetEnvironmentVariable('LOCALAPPDATA');
+  if s <> '' then
+    for app in APPS do
+    begin
+      exePath := IncludeTrailingPathDelimiter(IncludeTrailingPathDelimiter(s) + app);
+      if DirectoryExists(exePath) then
+        list.Add(exePath);
+    end;
 end;
 
 function TfrmMain.IsDiscordRunning: boolean;

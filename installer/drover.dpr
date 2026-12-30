@@ -1,7 +1,12 @@
 ﻿program drover;
 
 uses
+{$IFDEF FPC}
+  Interfaces,
+  Forms,
+{$ELSE}
   Vcl.Forms,
+{$ENDIF}
   Main in 'Main.pas' {frmMain},
   Options in '..\Options.pas',
   DiscordFolders in '..\DiscordFolders.pas';

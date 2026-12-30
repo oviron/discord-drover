@@ -114,87 +114,87 @@ var
 
 procedure MyGetFileVersionInfoA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoA]{$ELSE}[RealGetFileVersionInfoA]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoA]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealGetFileVersionInfoA]{$ENDIF}
 end;
 
 procedure MyGetFileVersionInfoByHandle; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoByHandle]{$ELSE}[RealGetFileVersionInfoByHandle]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoByHandle]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealGetFileVersionInfoByHandle]{$ENDIF}
 end;
 
 procedure MyGetFileVersionInfoExA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoExA]{$ELSE}[RealGetFileVersionInfoExA]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoExA]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealGetFileVersionInfoExA]{$ENDIF}
 end;
 
 procedure MyGetFileVersionInfoExW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoExW]{$ELSE}[RealGetFileVersionInfoExW]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoExW]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealGetFileVersionInfoExW]{$ENDIF}
 end;
 
 procedure MyGetFileVersionInfoSizeA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoSizeA]{$ELSE}[RealGetFileVersionInfoSizeA]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoSizeA]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealGetFileVersionInfoSizeA]{$ENDIF}
 end;
 
 procedure MyGetFileVersionInfoSizeExA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoSizeExA]{$ELSE}[RealGetFileVersionInfoSizeExA]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoSizeExA]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealGetFileVersionInfoSizeExA]{$ENDIF}
 end;
 
 procedure MyGetFileVersionInfoSizeExW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoSizeExW]{$ELSE}[RealGetFileVersionInfoSizeExW]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoSizeExW]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealGetFileVersionInfoSizeExW]{$ENDIF}
 end;
 
 procedure MyGetFileVersionInfoSizeW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoSizeW]{$ELSE}[RealGetFileVersionInfoSizeW]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoSizeW]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealGetFileVersionInfoSizeW]{$ENDIF}
 end;
 
 procedure MyGetFileVersionInfoW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoW]{$ELSE}[RealGetFileVersionInfoW]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoW]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealGetFileVersionInfoW]{$ENDIF}
 end;
 
 procedure MyVerFindFileA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerFindFileA]{$ELSE}[RealVerFindFileA]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerFindFileA]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealVerFindFileA]{$ENDIF}
 end;
 
 procedure MyVerFindFileW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerFindFileW]{$ELSE}[RealVerFindFileW]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerFindFileW]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealVerFindFileW]{$ENDIF}
 end;
 
 procedure MyVerInstallFileA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerInstallFileA]{$ELSE}[RealVerInstallFileA]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerInstallFileA]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealVerInstallFileA]{$ENDIF}
 end;
 
 procedure MyVerInstallFileW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerInstallFileW]{$ELSE}[RealVerInstallFileW]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerInstallFileW]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealVerInstallFileW]{$ENDIF}
 end;
 
 procedure MyVerLanguageNameA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerLanguageNameA]{$ELSE}[RealVerLanguageNameA]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerLanguageNameA]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealVerLanguageNameA]{$ENDIF}
 end;
 
 procedure MyVerLanguageNameW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerLanguageNameW]{$ELSE}[RealVerLanguageNameW]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerLanguageNameW]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealVerLanguageNameW]{$ENDIF}
 end;
 
 procedure MyVerQueryValueA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerQueryValueA]{$ELSE}[RealVerQueryValueA]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerQueryValueA]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealVerQueryValueA]{$ENDIF}
 end;
 
 procedure MyVerQueryValueW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerQueryValueW]{$ELSE}[RealVerQueryValueW]{$ENDIF}
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerQueryValueW]{$ELSE}{$IFDEF FPC}DWORD PTR {$ENDIF}[RealVerQueryValueW]{$ENDIF}
 end;
 
 function ResolveConfigFilePath(const filename: string): string;
@@ -346,11 +346,11 @@ procedure CopyFilesToAllDiscordDirs;
 var
   dir, srcPath: string;
   srcOptionsPath, srcDllPath, dstOptionsPath, dstDllPath: string;
+  isWin64Dir: boolean;
 begin
   srcOptionsPath := ResolveConfigFilePath(OPTIONS_FILENAME);
-  srcDllPath := dllFullPath;
 
-  if not FileExists(srcOptionsPath) or not FileExists(srcDllPath) then
+  if not FileExists(srcOptionsPath) then
     exit;
 
   for dir in GetAppHostDirs(discordRootDir) do
@@ -360,6 +360,13 @@ begin
 
     if not FileExists(dstOptionsPath) and not FileExists(dstDllPath) then
     begin
+      isWin64Dir := IsWin64DiscordDir(dir);
+      srcDllPath := FindDllForBitness(discordRootDir, isWin64Dir);
+      if srcDllPath = '' then
+        srcDllPath := FindDllForBitness(dllDir, isWin64Dir);
+      if srcDllPath = '' then
+        continue; // Discord would not start with a DLL of the other bitness
+
       CopyFile(PChar(srcOptionsPath), PChar(dstOptionsPath), true);
       CopyFile(PChar(srcDllPath), PChar(dstDllPath), true);
 
@@ -426,8 +433,8 @@ begin
   if not(result and needInject) then
     exit;
 
-  injectDllPath := discordRootDir + DLL_FILENAME;
-  if not FileExists(injectDllPath) then
+  injectDllPath := FindDllForBitness(discordRootDir, SizeOf(pointer) = 8);
+  if injectDllPath = '' then
     injectDllPath := dllFullPath;
 
   InjectDllIntoProcess(lpProcessInformation.hProcess, injectDllPath);

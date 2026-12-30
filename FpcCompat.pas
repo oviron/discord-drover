@@ -171,6 +171,7 @@ function CopyFile(src, dst: LPCWSTR; failIfExists: BOOL): BOOL; stdcall; externa
 function GetFileSizeEx(h: THandle; out size: int64): BOOL; stdcall; external 'kernel32.dll';
 function SetFilePointerEx(h: THandle; distance: int64; newPos: PInt64; method: DWORD): BOOL; stdcall;
   external 'kernel32.dll';
+function IsWow64Process(process: THandle; out wow64: BOOL): BOOL; stdcall; external 'kernel32.dll';
 procedure GetStartupInfoW(out info: TStartupInfoW); stdcall; external 'kernel32.dll';
 function GetModuleHandle(name: LPCWSTR): HMODULE; stdcall; external 'kernel32.dll' name 'GetModuleHandleW';
 function LoadLibrary(name: LPCWSTR): HMODULE; stdcall; external 'kernel32.dll' name 'LoadLibraryW';
