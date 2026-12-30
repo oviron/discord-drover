@@ -131,14 +131,14 @@ def handle(conn, args):
         conn.sendall(b'\x05\x00')
         _, cmd, _, atyp = recv_exact(conn, 4)
         host = recv_exact(conn, {1: 4, 3: None, 4: 16}[atyp] or recv_exact(conn, 1)[0])
-        recv_exact(conn, 2)
+        port, = struct.unpack('!H', recv_exact(conn, 2))
         if cmd == 3 and args.refuse:
             log('UDP refused')
             conn.sendall(b'\x05\x07\x00' + address('127.0.0.1', args.echo_port, False))
         elif cmd == 3:
             associate(conn, args)
         else:
-            log('CONNECT', host)
+            log('CONNECT', host, port)
             conn.sendall(b'\x05\x00\x00\x01' + bytes(6))
             while data := conn.recv(4096):
                 conn.sendall(data)

@@ -119,7 +119,7 @@ check() { # label exit-code associations folder dllhost-args...
 }
 
 dll_stage() {
-  local mode how route=1 route6=1 proxy="proxy = socks5://127.0.0.1:$PORT" remote="192.0.2.1 53"
+  local mode how problem route=1 route6=1 proxy="proxy = socks5://127.0.0.1:$PORT" remote="192.0.2.1 53"
   echo "dll: checking $DROVER_DLL"
   rm -rf "$DLLRUN"
   start_server "$LOGS/dll.log"
@@ -149,6 +149,8 @@ dll_stage() {
   check "off: drover-packet.bin is sent first" 0 0 off - - seq manipulated
   check "off: ... also when sent with sendto" 0 0 off - - seq manipulated sendto
   check "off: TCP goes through the proxy" 0 0 off 127.0.0.1 "$PORT" tcp
+  grep -q "CONNECT b'example.com' 443" "$LOGS/dll.log" && problem="" || problem="the proxy was asked for something else"
+  report "dll: off: ... to the host and port of the request" "$problem" "$(grep CONNECT "$LOGS/dll.log")"
 
   # proxy-udp on.
   prepare on "$proxy" 'proxy-udp = 1'

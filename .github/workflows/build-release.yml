@@ -113,6 +113,9 @@ jobs:
           printf '[drover]\nproxy =\n' > run/drover.ini
           echo "The launcher starts Discord_orig.exe with version.dll in it"
           run/Discord.exe - - injected
+          echo "... and returns its exit code"
+          rc=0; run/Discord.exe - - env something || rc=$?
+          [ "$rc" = 1 ]
           echo "A process of the other bitness is started, without version.dll"
           mkdir mixed
           cp tests/Win64/dllhost.exe mixed/Discord.exe
