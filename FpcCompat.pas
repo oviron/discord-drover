@@ -164,6 +164,7 @@ function SameText(const a, b: string): boolean;
 function Format(const template: string; const args: array of const): string;
 function GetModuleName(module: HMODULE): string;
 function ParamStr(index: integer): string;
+function DeleteFile(const path: string): boolean;
 function GetEnvironmentVariable(const name: string): string;
 function LoadOptionsFile(const path: string): TMemoryStream;
 
@@ -418,6 +419,11 @@ begin
     result := GetModuleName(0)
   else
     result := string(System.ParamStr(index));
+end;
+
+function DeleteFile(const path: string): boolean;
+begin
+  result := SysUtils.DeleteFile(path);
 end;
 
 function GetEnvironmentVariable(const name: string): string;

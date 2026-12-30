@@ -13,7 +13,9 @@ permissions:
 
 jobs:
   build:
+    name: build ${{ matrix.arch }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: x64
@@ -65,6 +67,7 @@ jobs:
           path: tests/build/*
 
   test:
+    name: test ${{ matrix.arch }}
     needs: build
     strategy:
       fail-fast: false
