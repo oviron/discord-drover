@@ -18,7 +18,7 @@ user32 = ctypes.WinDLL('user32', use_last_error=True)
 user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPVOID]
 user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 ENUM_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-WM_SETTEXT, WM_COMMAND, BM_CLICK, IDOK = 0x0C, 0x111, 0xF5, 1
+WM_SETTEXT, WM_CLOSE, BM_CLICK = 0x0C, 0x10, 0xF5
 
 
 def text_of(hwnd):
@@ -86,8 +86,8 @@ class Installer:
             (w for w in windows(self.process.pid) if class_of(w) == '#32770'), None))
         time.sleep(0.5)
         message = ' '.join(filter(None, map(text_of, children(box))))
-        user32.PostMessageW(box, WM_COMMAND, IDOK, 0)
-        wait_for('end of the message box', lambda: not user32.IsWindow(box))
+        user32.PostMessageW(box, WM_CLOSE, 0, 0)
+        wait_for(f'end of the message box: {message}', lambda: not user32.IsWindow(box))
         return message
 
 
