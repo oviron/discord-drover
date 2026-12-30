@@ -280,7 +280,11 @@ var
 
 function CurrentTeb: pointer;
 asm
+{$IFDEF CPUX64}
   mov rax, gs:[$30]
+{$ELSE}
+  mov eax, fs:[$18]
+{$ENDIF}
 end;
 
 // Whether p lies in the calling thread's stack (NT_TIB StackLimit .. StackBase).
@@ -290,8 +294,8 @@ var
   base, limit: NativeUInt;
 begin
   teb := CurrentTeb;
-  base := PNativeUInt(teb + 8)^;
-  limit := PNativeUInt(teb + 16)^;
+  base := PNativeUInt(teb + SizeOf(pointer))^;
+  limit := PNativeUInt(teb + 2 * SizeOf(pointer))^;
   result := (NativeUInt(p) >= limit) and (NativeUInt(p) < base);
 end;
 

@@ -200,8 +200,18 @@ begin
   result := psrPassThrough;
   if not ParseConnectTarget(request, targetHost, targetPort) then
     exit;
+{$IFDEF FPC}
+  // Free Pascal concatenates through UnicodeString, which spoils bytes over $7F, and its Hi() of an integer is a word
+  packet := #$05#$01#$00#$03;
+  SetLength(packet, 7 + Length(targetHost));
+  packet[5] := AnsiChar(Length(targetHost));
+  Move(targetHost[1], packet[6], Length(targetHost));
+  packet[6 + Length(targetHost)] := AnsiChar(targetPort shr 8);
+  packet[7 + Length(targetHost)] := AnsiChar(targetPort and $FF);
+{$ELSE}
   packet := #$05#$01#$00#$03 + RawByteString(AnsiChar(Length(targetHost))) + RawByteString(targetHost) +
     RawByteString(AnsiChar(Hi(targetPort))) + RawByteString(AnsiChar(Lo(targetPort)));
+{$ENDIF}
 
   greeting := #$05#$01#$00;
   if (not SendWhole(sock, realSend, greeting, flags)) or
