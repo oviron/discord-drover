@@ -1,25 +1,13 @@
 unit Main;
 
-{$IFDEF FPC}
-  {$MODE DELPHIUNICODE}
-{$ENDIF}
-
 interface
 
 uses
-{$IFDEF FPC}
-  Windows, Messages, SysUtils, Variants, Classes, Graphics,
-  Controls, Forms, Dialogs, StdCtrls, ExtCtrls, Registry, RegExpr,
-  Options, JwaTlHelp32, Menus, ShellApi, DiscordFolders;
-{$ELSE}
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants, System.Classes, Vcl.Graphics,
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, System.Win.Registry, System.RegularExpressions,
-  System.IOUtils, Options, TlHelp32, Vcl.Menus, ShellApi, DiscordFolders;
-{$ENDIF}
+  Options, TlHelp32, Vcl.Menus, ShellApi, DiscordFolders;
 
 type
-  TVersion = array [0 .. 3] of integer;
-
   TfrmMain = class(TForm)
     pType: TPanel;
     rbHttp: TRadioButton;
@@ -38,6 +26,7 @@ type
     lLogin: TLabel;
     lPassword: TLabel;
     rbDirect: TRadioButton;
+    cbUdp: TCheckBox;
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure btnInstallClick(Sender: TObject);
@@ -49,18 +38,18 @@ type
     procedure rbSocksClick(Sender: TObject);
   private
     currentProcessDir: string;
-    messageCaption: PChar;
 
     function FindMostSuitableOptionsPath: string;
     procedure FindDiscordBaseDirs(list: TStringList);
-    procedure FindDiscordDirs(list: TStringList);
-    function GetNewestDiscordDir(list: TStringList): string;
+    procedure InstallFilesIntoDir(const dir, dllPath: string; const opt: TDroverOptions; errors: TStringList);
+    procedure InstallRootInBaseDir(const baseDir, launcherSrcPath, dllPath: string; const opt: TDroverOptions;
+      errors: TStringList);
     function IsDiscordRunning: boolean;
     function ShowDiscordRunningMessage: boolean;
+    function ShowRunFromDiscordFolderMessage(baseDirs: TStringList): boolean;
     procedure ProcessProxyTypeRadioButtonValue;
     procedure ProcessAuthCheckBoxValue;
-    function ValidateAndPrepareProxySettings(var url: string): boolean;
-    procedure ShowMsg(const text: string; flags: LongInt);
+    function ValidateAndPrepareProxySettings(var opt: TDroverOptions): boolean;
   public
     { Public declarations }
   end;
@@ -70,37 +59,7 @@ var
 
 implementation
 
-{$IFDEF FPC}
-  {$R Main.lfm}
-{$ELSE}
-  {$R *.dfm}
-{$ENDIF}
-
-{$IFDEF FPC}
-function GetTopDirectories(const baseDir, pattern: string): TArray<string>;
-var
-  sr: TSearchRec;
-  count: integer;
-begin
-  Result := nil;
-  count := 0;
-  if FindFirst(IncludeTrailingPathDelimiter(baseDir) + pattern, faDirectory, sr) = 0 then
-  begin
-    try
-      repeat
-        if ((sr.Attr and faDirectory) <> 0) and (sr.Name <> '.') and (sr.Name <> '..') then
-        begin
-          SetLength(Result, count + 1);
-          Result[count] := IncludeTrailingPathDelimiter(baseDir) + sr.Name;
-          Inc(count);
-        end;
-      until FindNext(sr) <> 0;
-    finally
-      SysUtils.FindClose(sr);
-    end;
-  end;
-end;
-{$ENDIF}
+{$R *.dfm}
 
 procedure TfrmMain.FormCreate(Sender: TObject);
 var
@@ -108,7 +67,6 @@ var
   opt: TDroverOptions;
   proxyValue: TProxyValue;
 begin
-  messageCaption := PChar(Application.Title);
   currentProcessDir := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0)));
 
   optPath := FindMostSuitableOptionsPath;
@@ -138,6 +96,7 @@ begin
   cbAuth.Checked := proxyValue.isAuth;
   eLogin.Text := proxyValue.login;
   ePassword.Text := proxyValue.password;
+  cbUdp.Checked := opt.proxyUdp;
 
   ProcessProxyTypeRadioButtonValue;
 end;
@@ -147,153 +106,252 @@ begin
   self.ActiveControl := btnInstall;
 end;
 
-procedure TfrmMain.ShowMsg(const text: string; flags: LongInt);
-begin
-{$IFDEF FPC}
-  MessageBoxW(Handle, PWideChar(UnicodeString(text)), PWideChar(UnicodeString(Application.Title)), flags);
-{$ELSE}
-  Application.MessageBox(PChar(text), messageCaption, flags);
-{$ENDIF}
-end;
-
 procedure TfrmMain.miAboutClick(Sender: TObject);
 begin
-{$IFDEF FPC}
-  ShellExecuteW(0, 'open', 'https://github.com/oviron/discord-drover', nil, nil, SW_SHOWNORMAL);
-{$ELSE}
-  ShellExecute(0, 'open', 'https://github.com/oviron/discord-drover', nil, nil, SW_SHOWNORMAL);
-{$ENDIF}
+  ShellExecute(0, 'open', 'https://github.com/hdrover/discord-drover', nil, nil, SW_SHOWNORMAL);
+end;
+
+procedure ShowError(const Text: string);
+begin
+  Application.MessageBox(PChar(Text), PChar(Application.Title), MB_ICONERROR);
+end;
+
+procedure ShowInfo(const Text: string);
+begin
+  Application.MessageBox(PChar(Text), PChar(Application.Title), MB_ICONINFORMATION);
+end;
+
+procedure ShowErrorList(const Title, Text: string; errors: TStringList);
+var
+  dialog: TTaskDialog;
+begin
+  dialog := TTaskDialog.Create(nil);
+  try
+    dialog.Caption := Application.Title;
+    dialog.Title := Title;
+    dialog.Text := Text;
+    dialog.ExpandedText := Trim(errors.Text);
+    dialog.CommonButtons := [tcbClose];
+    dialog.Flags := [tfExpandFooterArea, tfExpandedByDefault];
+    dialog.MainIcon := tdiError;
+    dialog.Execute;
+  finally
+    dialog.Free;
+  end;
+end;
+
+procedure RemoveMarkOfTheWeb(const filePath: string);
+begin
+  // Avoid Windows security prompts when launching the unsigned shim from shortcuts
+  DeleteFileW(PWideChar(filePath + ':Zone.Identifier'));
+end;
+
+function HasRootLauncher(const baseDir: string): boolean;
+begin
+  result := FileExists(baseDir + DISCORD_ORIG_FILENAME) or DirHasDiscordExecutable(baseDir);
+end;
+
+// Ignore empty folders left behind by uninstalled Discord channels
+function IsInstallTarget(const baseDir: string): boolean;
+begin
+  result := HasRootLauncher(baseDir) or (Length(GetAppHostDirs(baseDir)) > 0);
+end;
+
+procedure TfrmMain.InstallFilesIntoDir(const dir, dllPath: string; const opt: TDroverOptions; errors: TStringList);
+var
+  srcPath, dstPath, s: string;
+begin
+  s := dir + OPTIONS_FILENAME;
+  if not SaveOptions(s, opt) then
+    errors.Add(s);
+
+  s := dir + DLL_FILENAME;
+  if not CopyFile(PChar(dllPath), PChar(s), false) then
+    errors.Add(s);
+
+  srcPath := currentProcessDir + PACKET_FILENAME;
+  dstPath := dir + PACKET_FILENAME;
+  if not FileExists(srcPath) then
+  begin
+    if FileExists(dstPath) and (not DeleteFile(dstPath)) then
+      errors.Add(dstPath);
+  end
+  else if not CopyFile(PChar(srcPath), PChar(dstPath), false) then
+    errors.Add(dstPath);
+end;
+
+procedure TfrmMain.InstallRootInBaseDir(const baseDir, launcherSrcPath, dllPath: string; const opt: TDroverOptions;
+  errors: TStringList);
+var
+  appPath, origPath, backupPath: string;
+  errorCount: integer;
+  ok: boolean;
+begin
+  // Pre-stage root files even without a root launcher so future updates adding one are intercepted
+  errorCount := errors.Count;
+  InstallFilesIntoDir(baseDir, dllPath, opt, errors);
+  backupPath := baseDir + BACKUP_LAUNCHER_FILENAME;
+  if CopyFile(PChar(launcherSrcPath), PChar(backupPath), false) then
+    RemoveMarkOfTheWeb(backupPath)
+  else
+    errors.Add(backupPath);
+  if (not HasRootLauncher(baseDir)) or (errors.Count > errorCount) then
+    exit;
+
+  appPath := baseDir + DetectRootDiscordExecutableName(baseDir);
+  origPath := baseDir + DISCORD_ORIG_FILENAME;
+  ok := false;
+  if IsDroverShim(appPath) or (not FileExists(appPath)) then
+  begin
+    if not IsNativeDiscordLauncher(origPath) then
+    begin
+      errors.Add(Format(ORIG_LAUNCHER_INVALID_MESSAGE, [origPath]));
+      exit;
+    end;
+    ok := CopyFile(PChar(backupPath), PChar(appPath), false);
+  end
+  else if IsNativeDiscordLauncher(appPath) and MoveFileExW(PWideChar(appPath), PWideChar(origPath),
+    MOVEFILE_REPLACE_EXISTING) then
+  begin
+    ok := CopyFile(PChar(backupPath), PChar(appPath), false);
+    if not ok then
+      MoveFileExW(PWideChar(origPath), PWideChar(appPath), MOVEFILE_REPLACE_EXISTING);
+  end;
+  if not ok then
+    errors.Add(appPath);
 end;
 
 procedure TfrmMain.btnInstallClick(Sender: TObject);
 var
-  dirs, errors: TStringList;
-  dir, dllPath, filename, srcPath, dstPath, s: string;
-  TaskDialog: TTaskDialog;
+  baseDirs, errors: TStringList;
+  baseDir, appDir, dllPath, launcherSrcPath: string;
   opt: TDroverOptions;
-  extraFilenames: TArray<string>;
+  foundRoots: integer;
 begin
-  if (not FileExists(currentProcessDir + DLL_FILENAME_X64)) and (not FileExists(currentProcessDir + DLL_FILENAME_X86)) and
-    (not FileExists(currentProcessDir + DLL_FILENAME)) then
+  dllPath := currentProcessDir + DLL_FILENAME;
+  if not FileExists(dllPath) then
   begin
-    ShowMsg(Format('The files ''%s'' and ''%s'' are missing.', [DLL_FILENAME_X64, DLL_FILENAME_X86]), MB_ICONERROR);
+    ShowError(Format('The file ''%s'' is missing.', [DLL_FILENAME]));
     exit;
   end;
 
-  if not ValidateAndPrepareProxySettings(opt.proxy) then
+  launcherSrcPath := currentProcessDir + BACKUP_LAUNCHER_FILENAME;
+  if not IsDroverShim(launcherSrcPath) then
+  begin
+    ShowError(Format('The file ''%s'' is missing or corrupted.', [BACKUP_LAUNCHER_FILENAME]));
+    exit;
+  end;
+
+  if not ValidateAndPrepareProxySettings(opt) then
     exit;
 
   if ShowDiscordRunningMessage then
     exit;
 
-  dirs := TStringList.Create;
+  baseDirs := TStringList.Create;
   errors := TStringList.Create;
   try
-    FindDiscordDirs(dirs);
-    if dirs.Count = 0 then
+    FindDiscordBaseDirs(baseDirs);
+    if ShowRunFromDiscordFolderMessage(baseDirs) then
+      exit;
+
+    foundRoots := 0;
+    for baseDir in baseDirs do
     begin
-      ShowMsg('The Discord folder was not found.', MB_ICONERROR);
+      if not IsInstallTarget(baseDir) then
+        continue;
+
+      InstallRootInBaseDir(baseDir, launcherSrcPath, dllPath, opt, errors);
+      Inc(foundRoots);
+      for appDir in GetAppHostDirs(baseDir) do
+        InstallFilesIntoDir(appDir, dllPath, opt, errors);
+    end;
+
+    if foundRoots = 0 then
+    begin
+      ShowError('The Discord folder was not found.');
       exit;
     end;
 
-    s := currentProcessDir + OPTIONS_FILENAME;
-    if not SaveOptions(s, opt) then
-      errors.Add(s);
-
-    extraFilenames := GetExtraFilenames(currentProcessDir, false);
-
-    for dir in dirs do
-    begin
-      s := dir + OPTIONS_FILENAME;
-      if not SaveOptions(s, opt) then
-        errors.Add(s);
-
-      s := dir + GetTargetDllFilename(IsPhoenixDir(dir));
-      dllPath := DllSourceForDir(currentProcessDir, dir);
-      if (dllPath = '') or (not SameText(dllPath, s) and
-        not {$IFDEF FPC}CopyFileW(PWideChar(UnicodeString(dllPath)), PWideChar(UnicodeString(s)), false){$ELSE}CopyFile(PChar(dllPath), PChar(s), false){$ENDIF}) then
-        errors.Add(s);
-
-      for filename in extraFilenames do
-      begin
-        srcPath := currentProcessDir + filename;
-        dstPath := dir + filename;
-        if FileExists(srcPath) and not SameText(srcPath, dstPath) and
-          not {$IFDEF FPC}CopyFileW(PWideChar(UnicodeString(srcPath)), PWideChar(UnicodeString(dstPath)), false){$ELSE}CopyFile(PChar(srcPath), PChar(dstPath), false){$ENDIF}
-        then
-          errors.Add(dstPath);
-      end;
-    end;
+    SaveOptions(currentProcessDir + OPTIONS_FILENAME, opt);
 
     if errors.Count > 0 then
-    begin
-      TaskDialog := TTaskDialog.Create(nil);
-      try
-        TaskDialog.Caption := messageCaption;
-        TaskDialog.Title := 'Installation error';
-        TaskDialog.Text := 'Some files could not be written.';
-        TaskDialog.ExpandedText := Trim(errors.Text);
-        TaskDialog.CommonButtons := [tcbClose];
-        TaskDialog.Flags := [tfExpandFooterArea];
-        TaskDialog.MainIcon := tdiError;
-        TaskDialog.Execute;
-      finally
-        TaskDialog.Free;
-      end;
-    end
+      ShowErrorList('Installation error', 'Some files could not be installed.', errors)
     else
-    begin
-      ShowMsg('Installation complete!', MB_ICONINFORMATION);
-    end;
+      ShowInfo('Installation complete!');
   finally
-    dirs.Free;
+    baseDirs.Free;
     errors.Free;
   end;
 end;
 
 procedure TfrmMain.btnUninstallClick(Sender: TObject);
 var
-  dirs, errors: TStringList;
-  dir, filename, s: string;
-  TaskDialog: TTaskDialog;
+  baseDirs, errors: TStringList;
+  baseDir, appDir, appPath, origPath: string;
+
+  procedure DeleteDroverFiles(const folder: string; const filenames: TArray<string>);
+  var
+    filename, s: string;
+  begin
+    for filename in filenames do
+    begin
+      s := folder + filename;
+      if FileExists(s) and (not DeleteFile(s)) then
+        errors.Add(s);
+    end;
+  end;
+
 begin
   if ShowDiscordRunningMessage then
     exit;
 
-  dirs := TStringList.Create;
+  baseDirs := TStringList.Create;
   errors := TStringList.Create;
   try
-    FindDiscordDirs(dirs);
-    for dir in dirs do
-      for filename in [OPTIONS_FILENAME, DLL_FILENAME, PHOENIX_DLL_FILENAME] + GetExtraFilenames(dir, true) do
+    FindDiscordBaseDirs(baseDirs);
+    if baseDirs.Count = 0 then
+    begin
+      ShowError('The Discord folder was not found.');
+      exit;
+    end;
+    if ShowRunFromDiscordFolderMessage(baseDirs) then
+      exit;
+
+    for baseDir in baseDirs do
+    begin
+      appPath := baseDir + DetectRootDiscordExecutableName(baseDir);
+      origPath := baseDir + DISCORD_ORIG_FILENAME;
+      if IsNativeDiscordLauncher(appPath) then
       begin
-        s := dir + filename;
-        if FileExists(s) and (not DeleteFile(s)) then
-          errors.Add(s);
+        if FileExists(origPath) and (not DeleteFile(origPath)) then
+          errors.Add(origPath);
+      end
+      else if FileExists(origPath) or IsDroverShim(appPath) then
+      begin
+        if not IsNativeDiscordLauncher(origPath) then
+        begin
+          errors.Add(Format(ORIG_LAUNCHER_INVALID_MESSAGE, [origPath]));
+          continue;
+        end;
+        if not MoveFileExW(PWideChar(origPath), PWideChar(appPath), MOVEFILE_REPLACE_EXISTING) then
+        begin
+          errors.Add(appPath);
+          continue;
+        end;
       end;
 
-    if errors.Count > 0 then
-    begin
-      TaskDialog := TTaskDialog.Create(nil);
-      try
-        TaskDialog.Caption := messageCaption;
-        TaskDialog.Title := 'Uninstallation error';
-        TaskDialog.Text := 'Some files could not be deleted.';
-        TaskDialog.ExpandedText := Trim(errors.Text);
-        TaskDialog.CommonButtons := [tcbClose];
-        TaskDialog.Flags := [tfExpandFooterArea];
-        TaskDialog.MainIcon := tdiError;
-        TaskDialog.Execute;
-      finally
-        TaskDialog.Free;
-      end;
-    end
-    else
-    begin
-      ShowMsg('Uninstallation complete. All files have been successfully removed.', MB_ICONINFORMATION);
+      DeleteDroverFiles(baseDir, [BACKUP_LAUNCHER_FILENAME, OPTIONS_FILENAME, DLL_FILENAME, PACKET_FILENAME]);
+      for appDir in GetAppHostDirs(baseDir) do
+        DeleteDroverFiles(appDir, [OPTIONS_FILENAME, DLL_FILENAME, PACKET_FILENAME]);
     end;
+
+    if errors.Count > 0 then
+      ShowErrorList('Uninstallation error', 'Some files could not be restored or deleted.', errors)
+    else
+      ShowInfo('Uninstallation complete. All files have been successfully removed.');
   finally
-    dirs.Free;
+    baseDirs.Free;
     errors.Free;
   end;
 end;
@@ -320,53 +378,40 @@ end;
 
 function TfrmMain.FindMostSuitableOptionsPath: string;
 var
-  dirs, dirsWithOptions: TStringList;
-  s, dir: string;
+  baseDirs: TStringList;
+  baseDir, appDir: string;
 begin
-  dirs := TStringList.Create;
+  result := '';
+  baseDirs := TStringList.Create;
   try
-    FindDiscordDirs(dirs);
-    dirsWithOptions := TStringList.Create;
-    try
-      for s in dirs do
-      begin
-        if FileExists(s + OPTIONS_FILENAME) then
-          dirsWithOptions.Add(s);
-      end;
-      dir := GetNewestDiscordDir(dirsWithOptions);
-    finally
-      dirsWithOptions.Free;
+    FindDiscordBaseDirs(baseDirs);
+    for baseDir in baseDirs do
+      if IsInstallTarget(baseDir) and FileExists(baseDir + OPTIONS_FILENAME) then
+        exit(baseDir + OPTIONS_FILENAME);
+    for baseDir in baseDirs do
+    begin
+      for appDir in GetAppHostDirs(baseDir) do
+        if FileExists(appDir + OPTIONS_FILENAME) then
+          result := appDir + OPTIONS_FILENAME;
+      if result <> '' then
+        exit;
     end;
   finally
-    dirs.Free;
+    baseDirs.Free;
   end;
 
-  if dir <> '' then
-  begin
-    s := dir + OPTIONS_FILENAME;
-    if FileExists(s) then
-      exit(s);
-  end;
-
-  s := currentProcessDir + OPTIONS_FILENAME;
-  if FileExists(s) then
-    exit(s);
-
-  result := '';
+  result := currentProcessDir + OPTIONS_FILENAME;
+  if not FileExists(result) then
+    result := '';
 end;
 
 procedure TfrmMain.FindDiscordBaseDirs(list: TStringList);
 var
   reg: TRegistry;
-{$IFDEF FPC}
-  re: TRegExpr;
-{$ELSE}
   match: TMatch;
-{$ENDIF}
-  s, app, localAppData: string;
+  s, exePath, exeName, app: string;
 const
-  APPS: array [0 .. 3] of string = ('Discord', 'DiscordCanary', 'DiscordPTB', 'DiscordPhoenix');
-  LOCAL_APP_FOLDERS: array [0 .. 2] of string = ('Discord', 'DiscordCanary', 'DiscordPTB');
+  APPS: array [0 .. 2] of string = ('Discord', 'DiscordCanary', 'DiscordPTB');
 begin
   list.Clear;
   list.Sorted := true;
@@ -402,172 +447,24 @@ begin
         s := reg.ReadString('');
         if s <> '' then
         begin
-{$IFDEF FPC}
-          re := TRegExpr.Create;
-          try
-            re.ModifierI := True;
-            re.Expression := '^"(.+\\)(?:app|phoenix)-';
-            if not re.Exec(s) then
+          match := TRegEx.match(s, '\A"([^"]+\.exe)"', [roIgnoreCase]);
+          if match.Success then
+          begin
+            exePath := match.Groups[1].Value;
+            exeName := ExtractFileName(exePath);
+            if IsDiscordExecutable(exeName) or IsOrigLauncherExecutable(exeName) then
             begin
-              re.Expression := '^"(.+\\)(?:Discord|DiscordCanary|DiscordPTB)\.exe';
-              if re.Exec(s) then
-              begin
-                s := re.Match[1];
-                if DirectoryExists(s) then
-                  list.Add(s);
-              end;
-            end
-            else
-            begin
-              s := re.Match[1];
+              s := DiscordRootOf(ExtractFilePath(exePath));
               if DirectoryExists(s) then
                 list.Add(s);
             end;
-          finally
-            re.Free;
           end;
-{$ELSE}
-          match := TRegEx.match(s, '\A"(.+\\)(?:app|phoenix)-', [roIgnoreCase]);
-          if not match.Success then
-            match := TRegEx.match(s, '\A"(.+\\)(?:Discord|DiscordCanary|DiscordPTB)\.exe', [roIgnoreCase]);
-          if match.Success then
-          begin
-            s := match.Groups[1].Value;
-            if DirectoryExists(s) then
-              list.Add(s);
-          end;
-{$ENDIF}
         end;
       end;
       reg.CloseKey;
     end;
   finally
     reg.Free;
-  end;
-
-  localAppData := GetEnvironmentVariable('LOCALAPPDATA');
-  if localAppData <> '' then
-  begin
-    localAppData := IncludeTrailingPathDelimiter(localAppData);
-    for app in LOCAL_APP_FOLDERS do
-    begin
-      s := IncludeTrailingPathDelimiter(localAppData + app);
-      if DirectoryExists(s) then
-        list.Add(s);
-    end;
-  end;
-end;
-
-procedure TfrmMain.FindDiscordDirs(list: TStringList);
-var
-  baseDirs: TStringList;
-  subfolders: TArray<string>;
-  s, subfolder, baseDir, prefix: string;
-begin
-  baseDirs := TStringList.Create;
-  try
-    FindDiscordBaseDirs(baseDirs);
-    for baseDir in baseDirs do
-    begin
-      if DirectoryExists(baseDir) then
-      begin
-        for prefix in DISCORD_DIR_PREFIXES do
-        begin
-{$IFDEF FPC}
-          subfolders := GetTopDirectories(baseDir, prefix + '*');
-{$ELSE}
-          subfolders := TDirectory.GetDirectories(baseDir, prefix + '*', TSearchOption.soTopDirectoryOnly);
-{$ENDIF}
-          for subfolder in subfolders do
-          begin
-            s := IncludeTrailingPathDelimiter(subfolder);
-            if DirHasDiscordExecutable(s) then
-            begin
-              list.Add(s);
-            end;
-          end;
-        end;
-      end;
-    end;
-  finally
-    baseDirs.Free;
-  end;
-end;
-
-function TfrmMain.GetNewestDiscordDir(list: TStringList): string;
-var
-  i, partsLen: integer;
-  dir, verStr: string;
-{$IFDEF FPC}
-  re: TRegExpr;
-  slParts: TStringList;
-{$ELSE}
-  match: TMatch;
-{$ENDIF}
-  maxVer, curVer: TVersion;
-  parts: TArray<string>;
-begin
-  if list.Count = 0 then
-    exit('');
-
-  result := list[0];
-  maxVer := Default (TVersion);
-
-  for dir in list do
-  begin
-{$IFDEF FPC}
-    re := TRegExpr.Create;
-    try
-      re.ModifierI := True;
-      re.Expression := '(?:app|phoenix)-([0-9.]+)';
-      if not re.Exec(dir) then
-        continue;
-      verStr := re.Match[1];
-    finally
-      re.Free;
-    end;
-{$ELSE}
-    match := TRegEx.match(dir, '(?:app|phoenix)-([\d.]+)', [roIgnoreCase]);
-    if not match.Success then
-      continue;
-    verStr := match.Groups[1].Value;
-{$ENDIF}
-{$IFDEF FPC}
-    slParts := TStringList.Create;
-    try
-      slParts.Delimiter := '.';
-      slParts.StrictDelimiter := True;
-      slParts.DelimitedText := verStr;
-      SetLength(parts, slParts.Count);
-      for i := 0 to slParts.Count - 1 do
-        parts[i] := slParts[i];
-    finally
-      slParts.Free;
-    end;
-{$ELSE}
-    parts := verStr.Split(['.']);
-{$ENDIF}
-    partsLen := Length(parts);
-    for i := 0 to High(curVer) do
-    begin
-      if i < partsLen then
-        curVer[i] := StrToIntDef(parts[i], 0)
-      else
-        curVer[i] := 0;
-    end;
-
-    for i := 0 to High(curVer) do
-    begin
-      if curVer[i] <> maxVer[i] then
-      begin
-        if curVer[i] > maxVer[i] then
-        begin
-          maxVer := curVer;
-          result := dir;
-        end;
-        break;
-      end;
-    end;
   end;
 end;
 
@@ -586,7 +483,7 @@ begin
     if Process32First(snapshot, processEntry) then
     begin
       repeat
-        if IsDiscordExecutable(ExtractFileName(processEntry.szExeFile)) then
+        if IsAnyDiscordProcessExecutable(ExtractFileName(processEntry.szExeFile)) then
         begin
           result := true;
           break;
@@ -603,12 +500,19 @@ begin
   if IsDiscordRunning then
   begin
     result := true;
-    ShowMsg('Please exit Discord before proceeding.', MB_ICONERROR);
+    ShowError('Please exit Discord before proceeding.');
   end
   else
   begin
     result := false;
   end;
+end;
+
+function TfrmMain.ShowRunFromDiscordFolderMessage(baseDirs: TStringList): boolean;
+begin
+  result := baseDirs.IndexOf(DiscordRootOf(currentProcessDir)) >= 0;
+  if result then
+    ShowError('Please move the Discord Drover files out of the Discord folder and run drover.exe again.');
 end;
 
 procedure TfrmMain.ProcessProxyTypeRadioButtonValue;
@@ -621,6 +525,7 @@ begin
   ePort.Enabled := b;
   lPort.Enabled := b;
   cbAuth.Enabled := b;
+  cbUdp.Enabled := rbSocks.Checked;
 
   ProcessAuthCheckBoxValue;
 end;
@@ -636,16 +541,16 @@ begin
   lPassword.Enabled := b;
 end;
 
-function TfrmMain.ValidateAndPrepareProxySettings(var url: string): boolean;
+function TfrmMain.ValidateAndPrepareProxySettings(var opt: TDroverOptions): boolean;
 const
   PROTO_SOCKS5 = 'socks5';
 var
   s: string;
-  isAuth: boolean;
+  isAuth, isUdp, isIPv6: boolean;
   proto, host, login, password: string;
   port: integer;
 begin
-  url := '';
+  opt := Default (TDroverOptions);
 
   if rbDirect.Checked then
     exit(true);
@@ -659,24 +564,31 @@ begin
     proto := PROTO_SOCKS5;
 
   host := Trim(eHost.Text);
+  isIPv6 := host.StartsWith('[') and host.EndsWith(']');
   port := StrToIntDef(Trim(ePort.Text), 0);
   isAuth := cbAuth.Checked;
   login := Trim(eLogin.Text);
   password := Trim(ePassword.Text);
+  isUdp := cbUdp.Enabled and cbUdp.Checked;
 
   if proto = '' then
   begin
-    ShowMsg('Protocol is not specified.', MB_ICONERROR);
+    ShowError('Protocol is not specified.');
     exit;
   end;
-  if host = '' then
+  if (host = '') or (LastDelimiter('/@ '#9, host) > 0) or ((Pos(':', host) > 0) and not isIPv6) then
   begin
-    ShowMsg('Invalid host specified.', MB_ICONERROR);
+    ShowError('Invalid host specified.');
+    exit;
+  end;
+  if isUdp and isIPv6 then
+  begin
+    ShowError('Voice and video can only go through a proxy with an IPv4 address or a host name.');
     exit;
   end;
   if (port < 1) or (port > 65535) then
   begin
-    ShowMsg('Invalid port specified.', MB_ICONERROR);
+    ShowError('Invalid port specified.');
     exit;
   end;
 
@@ -684,14 +596,18 @@ begin
   begin
     if proto = PROTO_SOCKS5 then
     begin
-      ShowMsg
-        ('Authentication for SOCKS5 is not supported in the current version. Please use an unprotected proxy or switch to HTTP if authentication is required.',
-        MB_ICONERROR);
+      ShowError('Authentication for SOCKS5 is not supported in the current version. ' +
+        'Please use an unprotected proxy or switch to HTTP if authentication is required.');
       exit;
     end;
     if (login = '') or (password = '') then
     begin
-      ShowMsg('Fill in Login and Password or uncheck Authentication.', MB_ICONERROR);
+      ShowError('Fill in Login and Password or uncheck Authentication.');
+      exit;
+    end;
+    if Pos(':', login) > 0 then
+    begin
+      ShowError('Login cannot contain '':'' character.');
       exit;
     end;
   end;
@@ -701,7 +617,8 @@ begin
     s := s + login + ':' + password + '@';
   s := s + host + ':' + IntToStr(port);
 
-  url := s;
+  opt.proxy := s;
+  opt.proxyUdp := isUdp;
 
   result := true;
 end;
