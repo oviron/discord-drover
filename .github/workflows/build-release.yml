@@ -12,7 +12,16 @@ permissions:
   contents: write
 
 jobs:
-  build-win64:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            fpc: -Px86_64 -Twin64
+            lazarus: Lazarus%20Windows%2064%20bits/Lazarus%204.2/lazarus-4.2-fpc-3.2.2-win64.exe
+          - arch: x86
+            fpc: -Pi386 -Twin32
+            lazarus: Lazarus%20Windows%2032%20bits/Lazarus%204.2/lazarus-4.2-fpc-3.2.2-win32.exe
     runs-on: windows-latest
     defaults:
       run:
@@ -20,55 +29,109 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Lazarus (Win64)
+      - name: Install Lazarus
         uses: ollydev/setup-lazarus@v4
         with:
-          laz-url: https://sourceforge.net/projects/lazarus/files/Lazarus%20Windows%2064%20bits/Lazarus%204.2/lazarus-4.2-fpc-3.2.2-win64.exe
+          laz-url: https://sourceforge.net/projects/lazarus/files/${{ matrix.lazarus }}
 
-      - name: Build version.x64.dll and drover.exe
+      - name: Build the DLL, the launcher and the tests
         run: |
-          mkdir -p dist/build
+          mkdir -p dist/build tests/build units
           LAZ_DIR="$(dirname "$(command -v lazbuild)")"
           FPC_BIN="$(find "$LAZ_DIR/fpc" -name fpc.exe | head -n 1)"
-          "$FPC_BIN" -Mdelphiunicode -Px86_64 -Twin64 -O2 -CX -XX -Xs -Sd -FEdist/build -odist/build/version.x64.dll drover.dpr
+          echo "FPC_DIR=$(dirname "$FPC_BIN")" >> "$GITHUB_ENV"
+          compile() { # source output
+            "$FPC_BIN" -Mdelphiunicode ${{ matrix.fpc }} -O2 -CX -XX -Xs -Fu. -FUunits "-o$2" "$1"
+          }
+          compile drover.dpr dist/build/version.${{ matrix.arch }}.dll
+          compile launcher/launcher.dpr dist/build/drover-launcher.${{ matrix.arch }}.bin
+          compile tests/dllhost.dpr tests/build/dllhost.exe
+          compile tests/udptest.dpr tests/build/udptest.exe
+
+      - name: Build drover.exe
+        if: matrix.arch == 'x64'
+        run: |
           lazbuild --build-mode=Release installer/drover.lpi
-          STRIP_BIN="$(dirname "$FPC_BIN")/strip.exe"
-          if [ -f "$STRIP_BIN" ]; then "$STRIP_BIN" --strip-all dist/build/drover.exe; fi
+          "$FPC_DIR/strip.exe" --strip-all dist/build/drover.exe
 
       - uses: actions/upload-artifact@v4
         with:
-          name: build-win64
-          path: |
-            dist/build/version.x64.dll
-            dist/build/drover.exe
+          name: build-${{ matrix.arch }}
+          path: dist/build/*
 
-  build-win32:
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tests-${{ matrix.arch }}
+          path: tests/build/*
+
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            other: x86
+          - arch: x86
+            other: x64
     runs-on: windows-latest
     defaults:
       run:
         shell: bash
+    env:
+      # GitHub's runners have no route for IPv6
+      ALLOW_SKIPS: 1
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Lazarus (Win32)
-        uses: ollydev/setup-lazarus@v4
+      - uses: actions/download-artifact@v4
         with:
-          laz-url: https://sourceforge.net/projects/lazarus/files/Lazarus%20Windows%2032%20bits/Lazarus%204.2/lazarus-4.2-fpc-3.2.2-win32.exe
+          pattern: build-*
+          path: build
+          merge-multiple: true
 
-      - name: Build version.x86.dll
+      - uses: actions/download-artifact@v4
+        with:
+          name: tests-${{ matrix.arch }}
+          path: tests/Win64
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tests-${{ matrix.other }}
+          path: other
+
+      - name: Launcher and mixed bitness
+        timeout-minutes: 5
         run: |
-          mkdir -p dist/build
-          LAZ_DIR="$(dirname "$(command -v lazbuild)")"
-          FPC_BIN="$(find "$LAZ_DIR/fpc" -name fpc.exe | head -n 1)"
-          "$FPC_BIN" -Mdelphiunicode -Pi386 -Twin32 -O2 -CX -XX -Xs -Sd -FEdist/build -odist/build/version.x86.dll drover.dpr
+          mkdir -p run/app-1.0
+          cp build/drover-launcher.${{ matrix.arch }}.bin run/Discord.exe
+          cp tests/Win64/dllhost.exe run/Discord_orig.exe
+          cp build/version.${{ matrix.arch }}.dll run/version.dll
+          printf '[drover]\nproxy =\n' > run/drover.ini
+          echo "The launcher starts Discord_orig.exe with version.dll in it"
+          run/Discord.exe - - injected
+          echo "A process of the other bitness is started, without version.dll"
+          mkdir mixed
+          cp tests/Win64/dllhost.exe mixed/Discord.exe
+          cp other/dllhost.exe mixed/discord_media.exe
+          cp build/version.${{ matrix.arch }}.dll mixed/version.dll
+          cp run/drover.ini mixed/
+          rc=0; out="$(mixed/Discord.exe - - spawn)" || rc=$?
+          echo "$out"
+          [ "$rc" = 1 ] && grep -q 'the started process ended with 1' <<< "$out"
+
+      - name: Regression tests
+        timeout-minutes: 20
+        run: DROVER_DLL=build/version.${{ matrix.arch }}.dll bash tests/run-regression.sh
 
       - uses: actions/upload-artifact@v4
+        if: failure()
         with:
-          name: build-win32
-          path: dist/build/version.x86.dll
+          name: test-logs-${{ matrix.arch }}
+          path: tests/logs
 
   verify-and-package:
-    needs: [build-win64, build-win32]
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,66 +142,46 @@ jobs:
           path: dist/build
           merge-multiple: true
 
-      - name: Verify PE headers, exports, and naked forwarding stubs
+      - name: Verify PE headers, exports, forwarding stubs and launchers
         run: |
           python3 -m pip install --quiet pefile capstone
           python3 - <<'PY'
           import pefile
           from capstone import Cs, CS_ARCH_X86, CS_MODE_64, CS_MODE_32
 
-          EXPECTED_EXPORTS = {
-              # version.dll (17)
-              "GetFileVersionInfoA", "GetFileVersionInfoByHandle",
-              "GetFileVersionInfoExA", "GetFileVersionInfoExW",
-              "GetFileVersionInfoSizeA", "GetFileVersionInfoSizeExA",
-              "GetFileVersionInfoSizeExW", "GetFileVersionInfoSizeW",
-              "GetFileVersionInfoW", "VerFindFileA", "VerFindFileW",
-              "VerInstallFileA", "VerInstallFileW", "VerLanguageNameA",
-              "VerLanguageNameW", "VerQueryValueA", "VerQueryValueW",
-              # CoreMessaging.dll (31)
-              "CoreUICallComputeMaximumMessageSize", "CoreUICallCreateConversationHost",
-              "CoreUICallCreateEndpointHost", "CoreUICallCreateEndpointHostWithSendPriority",
-              "CoreUICallGetAddressOfParameterInBuffer", "CoreUICallReceive",
-              "CoreUICallSend", "CoreUICallSendVaList", "CoreUIConfigureTestHost",
-              "CoreUIConfigureUserIntegration", "CoreUICreate",
-              "CoreUICreateAnonymousStream", "CoreUICreateEx",
-              "CoreUIInitializeTestService", "CoreUIOpenExisting",
-              "CoreUIRouteToTestRegistrar", "CoreUIUninitializeTestService",
-              "CreateDispatcherQueueController", "CreateDispatcherQueueForCurrentThread",
-              "DllCanUnloadNow", "DllGetActivationFactory", "DllGetClassObject",
-              "GetDispatcherQueueForCurrentThread", "MsgBlobCreateShared",
-              "MsgBlobCreateStack", "MsgBufferShare", "MsgRelease",
-              "MsgStringCreateShared", "MsgStringCreateStack",
-              "ServiceMain", "SvchostPushServiceGlobals",
-          }
+          EXPORTS = [
+              "GetFileVersionInfoA", "GetFileVersionInfoByHandle", "GetFileVersionInfoExA",
+              "GetFileVersionInfoExW", "GetFileVersionInfoSizeA", "GetFileVersionInfoSizeExA",
+              "GetFileVersionInfoSizeExW", "GetFileVersionInfoSizeW", "GetFileVersionInfoW",
+              "VerFindFileA", "VerFindFileW", "VerInstallFileA", "VerInstallFileW",
+              "VerLanguageNameA", "VerLanguageNameW", "VerQueryValueA", "VerQueryValueW",
+          ]
+          # Discord's updater looks for it in the root launcher; the version marks our launcher
+          CAPABILITY = b"discord-launcher-capability-version=2;"
+          SHIM_VERSION = (17490, 20310)
 
-          def check_dll(path, expected_machine, cs_mode):
+          for arch, machine, mode in (("x64", 0x8664, CS_MODE_64), ("x86", 0x014C, CS_MODE_32)):
+              path = f"dist/build/version.{arch}.dll"
               pe = pefile.PE(path)
-              machine = pe.FILE_HEADER.Machine
-              assert machine == expected_machine, f"{path}: expected machine {hex(expected_machine)}, got {hex(machine)}"
-              exports = {}
-              for sym in pe.DIRECTORY_ENTRY_EXPORT.symbols:
-                  if sym.name:
-                      exports[sym.name.decode("ascii")] = sym.address
-              missing = EXPECTED_EXPORTS - set(exports.keys())
-              assert not missing, f"{path}: missing exports: {sorted(missing)}"
+              assert pe.FILE_HEADER.Machine == machine, path
+              symbols = {s.ordinal: s for s in pe.DIRECTORY_ENTRY_EXPORT.symbols if s.name}
+              names = {n: s.name.decode() for n, s in symbols.items()}
+              assert names == dict(enumerate(EXPORTS, 1)), f"{path}: {names}"
+              for s in symbols.values():
+                  code = pe.get_data(s.address, 16)
+                  first = next(Cs(CS_ARCH_X86, mode).disasm(code, pe.OPTIONAL_HEADER.ImageBase + s.address))
+                  assert first.mnemonic == "jmp", f"{path} {s.name}: {first.mnemonic} {first.op_str}"
 
-              cs = Cs(CS_ARCH_X86, cs_mode)
-              for probe in ("VerQueryValueW", "CreateDispatcherQueueController"):
-                  rva = exports[probe]
-                  code = pe.get_data(rva, 16)
-                  insns = list(cs.disasm(code, pe.OPTIONAL_HEADER.ImageBase + rva))
-                  assert insns, f"{path}: failed to disassemble {probe}"
-                  first = insns[0]
-                  print(f"{path} [{probe}]: {first.mnemonic} {first.op_str} (bytes={code[:6].hex()})")
-                  assert first.mnemonic == "jmp", f"{path} [{probe}]: expected jmp, got {first.mnemonic} {first.op_str}"
+              path = f"dist/build/drover-launcher.{arch}.bin"
+              pe = pefile.PE(path)
+              header = pe.OPTIONAL_HEADER
+              assert pe.FILE_HEADER.Machine == machine, path
+              assert (header.MajorImageVersion, header.MinorImageVersion) == SHIM_VERSION, path
+              assert header.Subsystem == 2, path
+              assert open(path, "rb").read().count(CAPABILITY) == 1, path
 
-          check_dll("dist/build/version.x64.dll", 0x8664, CS_MODE_64)
-          check_dll("dist/build/version.x86.dll", 0x014c, CS_MODE_32)
-
-          exe = pefile.PE("dist/build/drover.exe")
-          assert exe.FILE_HEADER.Machine == 0x8664, f"drover.exe: unexpected machine {hex(exe.FILE_HEADER.Machine)}"
-          print("All PE, export, and stub checks passed!")
+          assert pefile.PE("dist/build/drover.exe").FILE_HEADER.Machine == 0x8664
+          print("All checks passed")
           PY
 
       - name: Package release archive
@@ -146,11 +189,11 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             VERSION="${GITHUB_REF_NAME}"
           else
-            VERSION="master-${GITHUB_SHA::7}"
+            VERSION="${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::7}"
           fi
-          echo "ARCHIVE_NAME=drover-${VERSION}.zip" >> "$GITHUB_ENV"
-          mkdir -p staging
-          cp dist/build/drover.exe dist/build/version.x64.dll dist/build/version.x86.dll dist/drover.ini dist/drover-packet.bin staging/
+          mkdir staging
+          cp dist/build/* dist/drover.ini dist/drover-packet.bin staging/
+          ls -l staging
           (cd staging && zip -9 "../drover-${VERSION}.zip" *)
 
       - uses: actions/upload-artifact@v4
