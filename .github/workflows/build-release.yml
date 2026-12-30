@@ -126,6 +126,13 @@ jobs:
           echo "$out"
           [ "$rc" = 1 ] && grep -q 'the started process ended with 1' <<< "$out"
 
+      - name: Installer
+        if: matrix.arch == 'x64'
+        timeout-minutes: 5
+        run: |
+          cp dist/drover.ini dist/drover-packet.bin build/
+          python tests/installer_test.py build tests/Win64/dllhost.exe other/dllhost.exe
+
       - name: Regression tests
         timeout-minutes: 20
         run: DROVER_DLL=build/version.${{ matrix.arch }}.dll bash tests/run-regression.sh

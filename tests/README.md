@@ -7,6 +7,7 @@ They check `proxy-udp` (`UdpProxy.pas`, `Socks5.pas` and its part of `drover.dpr
 | `udptest.dpr` | Installs the hooks on itself and drives `TUdpProxy`, one scenario per run. `TTestUdpProxy` in it reads the state of the class. |
 | `dllhost.dpr` | Loads a built `version.dll` with a `drover.ini` beside it and makes one check per run: what `drover.dpr` hooks and what it makes of the file. |
 | `socks5_test_server.py` | A SOCKS5 server with a UDP echo service; its options produce the awkward cases. |
+| `installer_test.py` | Presses the buttons of `drover.exe` against an imitation of Discord's folder. |
 | `build.ps1` | Builds the two programs and `Win64\dll\version.dll`. |
 | `run-regression.sh` | Runs everything, one line per check. |
 
