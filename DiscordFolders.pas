@@ -2,8 +2,15 @@ unit DiscordFolders;
 
 interface
 
+{$IFDEF FPC}
+uses
+  SysUtils,
+  Windows,
+  FpcCompat;
+{$ELSE}
 uses
   System.SysUtils;
+{$ENDIF}
 
 const
   DISCORD_FILENAME_MAIN = 'Discord.exe';
@@ -40,9 +47,11 @@ function IsNativeDiscordLauncher(const filePath: string): boolean;
 
 implementation
 
+{$IFNDEF FPC}
 uses
   Winapi.Windows,
   System.IOUtils;
+{$ENDIF}
 
 const
   // Must match {$SETPEUSERVERSION 17490.20310} in launcher.dpr; fixed marker, never change across releases

@@ -1,5 +1,27 @@
 library drover;
 
+{$IFDEF FPC}
+{$ASMMODE INTEL}
+{$IFDEF CPUX64}
+{$DEFINE FPC_RIP}
+{$ENDIF}
+{$ENDIF}
+
+{$IFDEF FPC}
+uses
+  SysUtils,
+  Windows,
+  WinSock2,
+  FpcCompat,
+  DDetours,
+  FpcDetours,
+  SocketManager,
+  Options,
+  DiscordFolders,
+  Injector,
+  ProxyTranslator,
+  UdpProxy;
+{$ELSE}
 uses
   System.SysUtils,
   Winapi.Windows,
@@ -13,6 +35,7 @@ uses
   Injector,
   ProxyTranslator,
   UdpProxy;
+{$ENDIF}
 
 const
   INTERNET_SETTINGS_KEY = '\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
@@ -85,91 +108,93 @@ var
   commandLineCache: string;
   guardMutex: THandle;
   udpRelay: TUdpProxy;
+{$IFNDEF FPC}
   previousDllProc: TDLLProcEx;
+{$ENDIF}
 
-procedure MyGetFileVersionInfoA;
+procedure MyGetFileVersionInfoA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealGetFileVersionInfoA]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoA]{$ELSE}[RealGetFileVersionInfoA]{$ENDIF}
 end;
 
-procedure MyGetFileVersionInfoByHandle;
+procedure MyGetFileVersionInfoByHandle; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealGetFileVersionInfoByHandle]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoByHandle]{$ELSE}[RealGetFileVersionInfoByHandle]{$ENDIF}
 end;
 
-procedure MyGetFileVersionInfoExA;
+procedure MyGetFileVersionInfoExA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealGetFileVersionInfoExA]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoExA]{$ELSE}[RealGetFileVersionInfoExA]{$ENDIF}
 end;
 
-procedure MyGetFileVersionInfoExW;
+procedure MyGetFileVersionInfoExW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealGetFileVersionInfoExW]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoExW]{$ELSE}[RealGetFileVersionInfoExW]{$ENDIF}
 end;
 
-procedure MyGetFileVersionInfoSizeA;
+procedure MyGetFileVersionInfoSizeA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealGetFileVersionInfoSizeA]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoSizeA]{$ELSE}[RealGetFileVersionInfoSizeA]{$ENDIF}
 end;
 
-procedure MyGetFileVersionInfoSizeExA;
+procedure MyGetFileVersionInfoSizeExA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealGetFileVersionInfoSizeExA]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoSizeExA]{$ELSE}[RealGetFileVersionInfoSizeExA]{$ENDIF}
 end;
 
-procedure MyGetFileVersionInfoSizeExW;
+procedure MyGetFileVersionInfoSizeExW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealGetFileVersionInfoSizeExW]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoSizeExW]{$ELSE}[RealGetFileVersionInfoSizeExW]{$ENDIF}
 end;
 
-procedure MyGetFileVersionInfoSizeW;
+procedure MyGetFileVersionInfoSizeW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealGetFileVersionInfoSizeW]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoSizeW]{$ELSE}[RealGetFileVersionInfoSizeW]{$ENDIF}
 end;
 
-procedure MyGetFileVersionInfoW;
+procedure MyGetFileVersionInfoW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealGetFileVersionInfoW]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealGetFileVersionInfoW]{$ELSE}[RealGetFileVersionInfoW]{$ENDIF}
 end;
 
-procedure MyVerFindFileA;
+procedure MyVerFindFileA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealVerFindFileA]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerFindFileA]{$ELSE}[RealVerFindFileA]{$ENDIF}
 end;
 
-procedure MyVerFindFileW;
+procedure MyVerFindFileW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealVerFindFileW]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerFindFileW]{$ELSE}[RealVerFindFileW]{$ENDIF}
 end;
 
-procedure MyVerInstallFileA;
+procedure MyVerInstallFileA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealVerInstallFileA]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerInstallFileA]{$ELSE}[RealVerInstallFileA]{$ENDIF}
 end;
 
-procedure MyVerInstallFileW;
+procedure MyVerInstallFileW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealVerInstallFileW]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerInstallFileW]{$ELSE}[RealVerInstallFileW]{$ENDIF}
 end;
 
-procedure MyVerLanguageNameA;
+procedure MyVerLanguageNameA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealVerLanguageNameA]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerLanguageNameA]{$ELSE}[RealVerLanguageNameA]{$ENDIF}
 end;
 
-procedure MyVerLanguageNameW;
+procedure MyVerLanguageNameW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealVerLanguageNameW]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerLanguageNameW]{$ELSE}[RealVerLanguageNameW]{$ENDIF}
 end;
 
-procedure MyVerQueryValueA;
+procedure MyVerQueryValueA; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealVerQueryValueA]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerQueryValueA]{$ELSE}[RealVerQueryValueA]{$ENDIF}
 end;
 
-procedure MyVerQueryValueW;
+procedure MyVerQueryValueW; {$IFDEF FPC}assembler; nostackframe;{$ENDIF}
 asm
-  JMP [RealVerQueryValueW]
+  JMP {$IFDEF FPC_RIP}QWORD PTR [RIP + RealVerQueryValueW]{$ELSE}[RealVerQueryValueW]{$ENDIF}
 end;
 
 function ResolveConfigFilePath(const filename: string): string;
@@ -761,6 +786,7 @@ begin
   end;
 end;
 
+{$IFNDEF FPC}
 // On ExitProcess (reserved <> nil, unlike FreeLibrary), other threads were terminated forcefully
 // and may have left the RTL heap spinlock held; skip locking during unit finalization.
 procedure OnDllEvent(reason: integer; reserved: pointer);
@@ -770,6 +796,7 @@ begin
   if Assigned(previousDllProc) then
     previousDllProc(reason, reserved);
 end;
+{$ENDIF}
 
 exports
   MyGetFileVersionInfoA index 1 name 'GetFileVersionInfoA',
@@ -793,8 +820,10 @@ exports
 begin
   // Hooks run on foreign app threads without BeginThread, so enable RTL heap locking upfront
   IsMultiThread := true;
+{$IFNDEF FPC}
   previousDllProc := DllProcEx;
   DllProcEx := OnDllEvent;
+{$ENDIF}
 
   LoadOriginalVersionDll;
 

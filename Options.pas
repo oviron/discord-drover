@@ -2,8 +2,14 @@ unit Options;
 
 interface
 
+{$IFDEF FPC}
+uses
+  SysUtils,
+  FpcCompat;
+{$ELSE}
 uses
   System.SysUtils;
+{$ENDIF}
 
 type
   TDroverOptions = record
@@ -32,9 +38,15 @@ function SaveOptions(filename: string; opt: TDroverOptions): boolean;
 
 implementation
 
+{$IFDEF FPC}
+uses
+  Classes,
+  IniFiles;
+{$ELSE}
 uses
   System.IniFiles,
   System.RegularExpressions;
+{$ENDIF}
 
 function PercentEncodeUserInfo(const s: string): string;
 const
@@ -110,11 +122,23 @@ end;
 function LoadOptions(filename: string): TDroverOptions;
 var
   f: TIniFile;
+{$IFDEF FPC}
+  stream: TMemoryStream;
+{$ENDIF}
 begin
   result := Default (TDroverOptions);
 
   try
+{$IFDEF FPC}
+    stream := LoadOptionsFile(filename);
+    try
+      f := TIniFile.Create(stream);
+    finally
+      stream.Free;
+    end;
+{$ELSE}
     f := TIniFile.Create(filename);
+{$ENDIF}
     try
       with f do
       begin

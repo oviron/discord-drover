@@ -2,11 +2,20 @@ unit SocketManager;
 
 interface
 
+{$IFDEF FPC}
+uses
+  SysUtils,
+  Windows,
+  WinSock2,
+  SyncObjs,
+  FpcCompat;
+{$ELSE}
 uses
   System.SysUtils,
   Winapi.Windows,
   WinSock2,
   SyncObjs;
+{$ENDIF}
 
 type
   TSocketManagerItem = record

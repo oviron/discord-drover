@@ -2,9 +2,16 @@ unit Injector;
 
 interface
 
+{$IFDEF FPC}
+uses
+  SysUtils,
+  Windows,
+  FpcCompat;
+{$ELSE}
 uses
   System.SysUtils,
   Winapi.Windows;
+{$ENDIF}
 
 function NormalizeWinPath(const path: string): string;
 

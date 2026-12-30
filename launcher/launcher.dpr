@@ -4,11 +4,20 @@ program launcher;
 {$SETPEUSERVERSION 17490.20310}
 {$R *.res}
 
+{$IFDEF FPC}
+uses
+  SysUtils,
+  Windows,
+  FpcCompat,
+  DiscordFolders in '..\DiscordFolders.pas',
+  Injector in '..\Injector.pas';
+{$ELSE}
 uses
   System.SysUtils,
   Winapi.Windows,
   DiscordFolders in '..\DiscordFolders.pas',
   Injector in '..\Injector.pas';
+{$ENDIF}
 
 const
   // Required in the root launcher binary by Discord's updater

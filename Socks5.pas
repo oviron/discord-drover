@@ -5,11 +5,20 @@ unit Socks5;
 
 interface
 
+{$IFDEF FPC}
+uses
+  SysUtils,
+  Windows,
+  WinSock2,
+  FpcCompat,
+  ProxyTranslator;
+{$ELSE}
 uses
   System.SysUtils,
   Winapi.Windows,
   Winapi.Winsock2,
   ProxyTranslator;
+{$ENDIF}
 
 const
   SOCKS5_UDP_HEADER_SIZE_IPV4 = 10;

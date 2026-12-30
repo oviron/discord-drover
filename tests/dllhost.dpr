@@ -33,11 +33,20 @@ program dllhost;
 // "nodll" as the last argument: do the same without drover. DROVER_TEST_DLL_FROM_PARENT=1: load
 // version.dll from the parent folder, as in a real installation.
 
+{$IFDEF FPC}
+uses
+  SysUtils,
+  Math,
+  Windows,
+  WinSock2,
+  FpcCompat;
+{$ELSE}
 uses
   System.SysUtils,
   System.Math,
   Winapi.Windows,
   Winapi.Winsock2;
+{$ENDIF}
 
 const
   TEST_DATA: AnsiString = 'one datagram of 29 test bytes';

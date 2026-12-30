@@ -25,6 +25,18 @@ unit UdpProxy;
 
 interface
 
+{$IFDEF FPC}
+uses
+  SysUtils,
+  Math,
+  Generics.Collections,
+  Windows,
+  WinSock2,
+  SyncObjs,
+  FpcCompat,
+  ProxyTranslator,
+  Socks5;
+{$ELSE}
 uses
   System.SysUtils,
   System.Math,
@@ -34,6 +46,7 @@ uses
   Winapi.Winsock2,
   ProxyTranslator,
   Socks5;
+{$ENDIF}
 
 type
   TSocketFunc = function(af, type_, protocol: integer): TSocket; stdcall;
@@ -420,7 +433,7 @@ end;
 
 threadvar resolving: boolean;
 
-function WorkerThread(param: pointer): integer;
+function WorkerThread(param: pointer): {$IFDEF FPC}PtrInt{$ELSE}integer{$ENDIF};
 begin
   TUdpProxy(param).WorkerLoop;
   result := 0;

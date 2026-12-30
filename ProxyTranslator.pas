@@ -2,12 +2,22 @@ unit ProxyTranslator;
 
 interface
 
+{$IFDEF FPC}
+uses
+  SysUtils,
+  Windows,
+  WinSock2,
+  FpcCompat,
+  Options,
+  SocketManager;
+{$ELSE}
 uses
   System.SysUtils,
   Winapi.Windows,
   WinSock2,
   Options,
   SocketManager;
+{$ENDIF}
 
 type
   TRealSendFn = function(s: TSocket; const buf; len, flags: integer): integer; stdcall;
@@ -34,9 +44,11 @@ function SendWhole(sock: TSocket; realSend: TRealSendFn; const data: RawByteStri
 
 implementation
 
+{$IFNDEF FPC}
 uses
   System.NetEncoding,
   System.RegularExpressions;
+{$ENDIF}
 
 type
   TWSABufArray = array [0 .. 65535] of WSABUF;

@@ -8,7 +8,25 @@ program udptest;
 // The scenarios are listed at the end of this file and in run-regression.sh.
 
 {$APPTYPE CONSOLE}
+{$IFDEF FPC}
+{$ASMMODE INTEL}
+{$ENDIF}
 
+{$IFDEF FPC}
+uses
+  SysUtils,
+  StrUtils,
+  Math,
+  Windows,
+  WinSock2,
+  SyncObjs,
+  FpcCompat,
+  DDetours,
+  FpcDetours,
+  ProxyTranslator,
+  Socks5,
+  UdpProxy;
+{$ELSE}
 uses
   System.SysUtils,
   System.StrUtils,
@@ -20,6 +38,7 @@ uses
   ProxyTranslator,
   Socks5,
   UdpProxy;
+{$ENDIF}
 
 const
   AI_NUMERICHOST = 4; // not declared by the RTL
