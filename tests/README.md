@@ -28,6 +28,8 @@ The exit code is 0 when everything passed. What the server saw is in `tests/logs
 
 The checks of direct and refused datagrams need a default route, because without one Windows refuses them by itself; the same goes for IPv6. Without a route they are skipped, and the run does not count as passed unless `ALLOW_SKIPS=1`.
 
+In this fork GitHub Actions builds the programs with Free Pascal, for x64 and x86, and runs everything on Windows (`.github/workflows/build-release.yml`).
+
 ## Scenarios
 
 | Scenario | What it checks |

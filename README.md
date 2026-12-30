@@ -1,5 +1,12 @@
 # Discord Drover (Proxy Settings for Discord)
 
+> Fork of [hdrover/discord-drover](https://github.com/hdrover/discord-drover), kept on top of its latest release. What it adds:
+> - builds for both 64-bit and 32-bit Discord; the installer picks the right one for every folder;
+> - Discord is also looked for in `%LOCALAPPDATA%` when the registry does not lead to it;
+> - Free Pascal / Lazarus sources, built and tested on Windows by GitHub Actions.
+>
+> Coming from v0.10 or v0.11 of this fork: run `drover.exe` and click **Install** once, it also removes the old `CoreMessaging.dll` from the `phoenix-*` folders.
+
 Discord Drover is a program that forces the Discord application for Windows to use a specified HTTP or SOCKS5 proxy, with optional UDP proxying for voice, video, and screen sharing. This may be necessary because the original Discord application lacks proxy settings, and the global system proxy is also not used.
 
 Additionally, the program slightly modifies Discord's direct outgoing UDP traffic, which helps bypass some local restrictions on voice chats.
@@ -8,7 +15,7 @@ The program works locally at the specific process level (without drivers) and do
 
 ## Installation
 
-The latest version of the program can be downloaded from the [latest release page](https://github.com/hdrover/discord-drover/releases/latest).
+The latest version of the program can be downloaded from the [latest release page](https://github.com/oviron/discord-drover/releases/latest).
 
 ### Automatic Installation
 
@@ -20,7 +27,7 @@ To uninstall the program and remove all associated files, run `drover.exe` again
 
 ### Manual Installation
 
-If you prefer manual installation:
+If you prefer manual installation, take `version.x64.dll` and `drover-launcher.x64.bin` for 64-bit Discord (`x86` for the old 32-bit one) and rename them to `version.dll` and `drover-launcher.bin`. Then:
 
 1. Exit Discord completely.
 2. Open `%LOCALAPPDATA%\Discord\`.
