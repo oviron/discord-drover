@@ -72,14 +72,13 @@ In regions like the UAE, where Discord works but voice chat is blocked, you can 
 
 ### Manual Installation
 
-If you prefer manual installation, take `version.x64.dll` and `drover-launcher.x64.bin` for 64-bit Discord (`x86` for the old 32-bit one) and rename them to `version.dll` and `drover-launcher.bin`. Then:
+The zip has two builds of each file: `x64` for 64-bit Discord, which is the current one, and `x86` for the old 32-bit one. Match each file to the Discord program it works with: the root folder and the `app-*` subfolders may differ.
 
 1. Exit Discord completely.
-2. Open `%LOCALAPPDATA%\Discord\`.
-3. Rename `Discord.exe` to `Discord_orig.exe`.
-4. Copy `version.dll`, `drover.ini`, and `drover-launcher.bin` into this folder.
-5. Make a copy of `drover-launcher.bin` in the same folder and rename it to `Discord.exe` (keep `drover-launcher.bin` as a backup for updates).
-6. If there are `app-*` subfolders, copy `version.dll` into each of them as well.
+2. Open Discord's root folder: `%LOCALAPPDATA%\Discord\`, `DiscordCanary` or `DiscordPTB`.
+3. Copy `drover.ini`, `version.x64.dll` and `drover-launcher.x64.bin` (or the `x86` ones) into it. Rename the last two to `version.dll` and `drover-launcher.bin`.
+4. If the root folder has a `Discord.exe` (`DiscordCanary.exe`, `DiscordPTB.exe`), rename it to `Discord_orig.exe`. Then make a copy of `drover-launcher.bin` and give it the old name of that file. Keep `drover-launcher.bin` as a backup for updates. If there is no such file, skip this step.
+5. For each `app-*` subfolder, copy in the `version.x64.dll` or `version.x86.dll` that matches the Discord program in that subfolder, and rename it to `version.dll`.
 
 Proxy settings are configured in the `drover.ini` file.
 
@@ -111,6 +110,8 @@ The file is optional. For direct UDP traffic, the built-in manipulation is alway
 ## Update and uninstall
 
 To **update**, unpack the new release, exit Discord, run the new `drover.exe` and click **Install**. Coming from v0.10 or v0.11 of this fork, do this once as well: it also removes the old `CoreMessaging.dll` from the `phoenix-*` folders.
+
+**Install** writes the same settings to every Discord it finds: stable, Canary and PTB. If yours differ, save `drover.ini` from each Discord root folder first and put it back afterwards.
 
 To **uninstall**, exit Discord, run `drover.exe` again and click **Uninstall**. This restores the original `Discord.exe` and removes all associated files from Discord's folders. The folder you unpacked stays, with a `drover.ini` that holds your last settings; delete it yourself.
 
