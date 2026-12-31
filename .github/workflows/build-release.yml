@@ -34,7 +34,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Lazarus
         uses: ollydev/setup-lazarus@v4
@@ -61,12 +61,12 @@ jobs:
           lazbuild --build-mode=Release installer/drover.lpi
           "$FPC_DIR/strip.exe" --strip-all dist/build/drover.exe
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: build-${{ matrix.arch }}
           path: dist/build/*
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tests-${{ matrix.arch }}
           path: tests/build/*
@@ -90,20 +90,20 @@ jobs:
       # GitHub's runners have no route for IPv6
       ALLOW_SKIPS: 1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: build-*
           path: build
           merge-multiple: true
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: tests-${{ matrix.arch }}
           path: tests/Win64
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: tests-${{ matrix.other }}
           path: other
@@ -142,7 +142,7 @@ jobs:
         timeout-minutes: 20
         run: DROVER_DLL=build/version.${{ matrix.arch }}.dll bash tests/run-regression.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: test-logs-${{ matrix.arch }}
@@ -152,9 +152,9 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: build-*
           path: dist/build
@@ -214,7 +214,7 @@ jobs:
           ls -l staging
           (cd staging && zip -9 "../drover-${VERSION}.zip" *)
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: drover-package
           path: drover-*.zip
@@ -226,12 +226,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: drover-package
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: drover-*.zip
           generate_release_notes: true
